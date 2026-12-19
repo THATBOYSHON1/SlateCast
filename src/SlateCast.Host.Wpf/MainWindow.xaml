@@ -237,7 +237,9 @@
                   <Style TargetType="Button" BasedOn="{StaticResource PrimaryBroadcastButton}">
                     <Style.Triggers>
                       <DataTrigger Binding="{Binding IsBroadcasting}" Value="True">
-                        <Setter Property="Style" Value="{StaticResource StopBroadcastButton}" />
+                        <Setter Property="Background" Value="{StaticResource BrushStatusStop}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource BrushStatusStop}" />
+                        <Setter Property="Foreground" Value="#FFFFFF" />
                       </DataTrigger>
                     </Style.Triggers>
                   </Style>

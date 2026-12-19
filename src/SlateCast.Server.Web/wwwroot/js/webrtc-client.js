@@ -1,14 +1,16 @@
 /**
- * WebRTC receiver wrapper with H.264 preference, ICE candidate queuing, and inbound stats polling.
+ * WebRTC receiver wrapper with iOS Safari autoplay compliance, H.264 preference,
+ * ICE candidate queuing, and full inbound-rtp decode diagnostics.
  */
 export class WebRtcViewer {
-  constructor(videoEl, signaling, iceServers, log, onStats, onState) {
+  constructor(videoEl, signaling, iceServers, log, onStats, onState, onAutoplayBlocked) {
     this.videoEl = videoEl;
     this.signaling = signaling;
     this.iceServers = iceServers;
     this.log = log;
     this.onStats = onStats;
     this.onState = onState;
+    this.onAutoplayBlocked = onAutoplayBlocked;
     this.pc = null;
     this.roomPin = null;
     this.hostConnectionId = null;
@@ -16,6 +18,7 @@ export class WebRtcViewer {
     this.statsTimer = null;
     this.lastBytes = 0;
     this.lastTimestamp = 0;
+    this.lastLoggedStatsAt = 0;
   }
 
   ensurePeerConnection(roomPin, hostConnectionId) {
@@ -24,23 +27,34 @@ export class WebRtcViewer {
     this.roomPin = roomPin;
     this.hostConnectionId = hostConnectionId;
 
+    // Enforce iOS Safari inline autoplay attributes programmatically before attaching srcObject
+    this.videoEl.muted = true;
+    this.videoEl.playsInline = true;
+    this.videoEl.autoplay = true;
+    this.videoEl.setAttribute('playsinline', '');
+    this.videoEl.setAttribute('webkit-playsinline', '');
+    this.videoEl.setAttribute('muted', '');
+
+    this.videoEl.onloadedmetadata = () => {
+      this.log(`Video metadata: ${this.videoEl.videoWidth}x${this.videoEl.videoHeight}`);
+      this.tryPlayVideo('loadedmetadata');
+    };
+
     this.pc = new RTCPeerConnection({
       iceServers: this.iceServers,
       iceCandidatePoolSize: 2
     });
 
     this.pc.ontrack = (event) => {
-      this.log(`Track received: ${event.track.kind}`);
+      this.log(`Track received: ${event.track.kind} (readyState=${event.track.readyState})`);
       const stream = event.streams && event.streams[0]
         ? event.streams[0]
         : new MediaStream([event.track]);
 
       if (this.videoEl.srcObject !== stream) {
         this.videoEl.srcObject = stream;
-        this.videoEl.play().catch(() => {
-          this.log('Autoplay deferred — tap video to start playback.');
-        });
       }
+      this.tryPlayVideo('ontrack');
       this.onState?.('streaming');
     };
 
@@ -63,6 +77,20 @@ export class WebRtcViewer {
 
     this.startStatsLoop();
     return this.pc;
+  }
+
+  tryPlayVideo(source) {
+    const playPromise = this.videoEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise
+        .then(() => {
+          this.onAutoplayBlocked?.(false);
+        })
+        .catch((err) => {
+          this.log(`Autoplay blocked on ${source}: ${err.message}`);
+          this.onAutoplayBlocked?.(true);
+        });
+    }
   }
 
   async handleOffer(roomPin, fromConnectionId, payload) {
@@ -118,21 +146,34 @@ export class WebRtcViewer {
         let rttMs = 0;
         let path = 'P2P';
         let bitrateKbps = 0;
+        let bytesReceived = 0;
+        let framesDecoded = 0;
+        let keyFramesDecoded = 0;
+        let codecName = 'unknown';
 
         stats.forEach((report) => {
           if (report.type === 'inbound-rtp' && report.kind === 'video') {
             fps = Math.round(report.framesPerSecond || 0);
             width = report.frameWidth || this.videoEl.videoWidth || 0;
             height = report.frameHeight || this.videoEl.videoHeight || 0;
+            bytesReceived = report.bytesReceived || 0;
+            framesDecoded = report.framesDecoded || 0;
+            keyFramesDecoded = report.keyFramesDecoded || 0;
+
+            if (report.codecId) {
+              const codecReport = stats.get(report.codecId);
+              if (codecReport?.mimeType) {
+                codecName = codecReport.mimeType;
+              }
+            }
 
             if (this.lastTimestamp > 0 && report.timestamp > this.lastTimestamp) {
               const dtSec = (report.timestamp - this.lastTimestamp) / 1000;
-              const bytes = report.bytesReceived || 0;
-              if (bytes >= this.lastBytes && dtSec > 0) {
-                bitrateKbps = Math.round(((bytes - this.lastBytes) * 8) / (dtSec * 1000));
+              if (bytesReceived >= this.lastBytes && dtSec > 0) {
+                bitrateKbps = Math.round(((bytesReceived - this.lastBytes) * 8) / (dtSec * 1000));
               }
             }
-            this.lastBytes = report.bytesReceived || 0;
+            this.lastBytes = bytesReceived;
             this.lastTimestamp = report.timestamp || 0;
           }
 
@@ -151,7 +192,13 @@ export class WebRtcViewer {
           }
         });
 
-        this.onStats?.({ fps, width, height, rttMs, path, bitrateKbps });
+        const now = Date.now();
+        if (now - this.lastLoggedStatsAt >= 3000) {
+          this.lastLoggedStatsAt = now;
+          this.log(`RX ${codecName} · ${width}x${height} · ${fps}fps · decoded=${framesDecoded} (kf=${keyFramesDecoded}) · bytes=${bytesReceived}`);
+        }
+
+        this.onStats?.({ fps, width, height, rttMs, path, bitrateKbps, bytesReceived, framesDecoded, keyFramesDecoded, codecName });
       } catch {
         // ignore transient stats error
       }

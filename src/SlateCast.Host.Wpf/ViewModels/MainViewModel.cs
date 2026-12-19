@@ -81,6 +81,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     // Live telemetry counters
     private int _frameCountWindow;
+    private int _encodedCountWindow;
     private long _bytesSentWindow;
     private int _droppedFrames;
     private int _lastWidth;
@@ -102,7 +103,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _webrtc = new WebRtcHostService(_signaling, _encoder);
 
         _capture.FrameCaptured += OnFrameCaptured;
-        _capture.CaptureError += (_, msg) => _dispatcher.Invoke(() => StatusMessage = msg);
+        _capture.CaptureError += (_, msg) =>
+        {
+            try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "slatecast-crash.log"), $"[{DateTimeOffset.Now:O}] [Capture] {msg}\n"); } catch { }
+            _dispatcher.Invoke(() => StatusMessage = msg);
+        };
 
         _signaling.ViewerJoinRequested += OnViewerJoinRequested;
         _signaling.ViewerLeft += OnViewerLeft;
@@ -490,6 +495,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var sentBytes = _webrtc.PushVideoFrame(e.BgraData, e.Width, e.Height, SelectedPreset);
         if (sentBytes > 0)
         {
+            Interlocked.Increment(ref _encodedCountWindow);
             Interlocked.Add(ref _bytesSentWindow, sentBytes);
         }
 
@@ -523,11 +529,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         var elapsed = DateTimeOffset.UtcNow - _broadcastStartedAt.Value;
         ElapsedText = elapsed.ToString(@"hh\:mm\:ss");
 
-        var fps = Interlocked.Exchange(ref _frameCountWindow, 0);
+        var capFps = Interlocked.Exchange(ref _frameCountWindow, 0);
+        var encFps = Interlocked.Exchange(ref _encodedCountWindow, 0);
         var bytes = Interlocked.Exchange(ref _bytesSentWindow, 0);
         var kbps = bytes * 8.0 / 1000.0;
+        var displayFps = _webrtc.ActivePeerCount > 0 ? encFps : capFps;
 
-        TelemetryFps = fps.ToString();
+        TelemetryFps = displayFps.ToString();
         TelemetryBitrate = kbps >= 1000 ? $"{kbps / 1000.0:0.00} Mbps" : $"{kbps:0} kbps";
         TelemetryRtt = _webrtc.ActivePeerCount > 0 ? "~18ms" : "--";
         TelemetryDropped = _droppedFrames.ToString();
@@ -535,7 +543,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if (_signaling.IsConnected)
         {
             await _signaling.ReportTelemetryAsync(RoomPin, new TelemetrySnapshot(
-                Fps: fps,
+                Fps: displayFps,
                 BitrateKbps: kbps,
                 RttMs: 0,
                 IcePath: IcePathKind.Host,

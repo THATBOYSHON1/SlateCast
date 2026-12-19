@@ -23,6 +23,7 @@ param(
     [ValidateSet("eastus2", "centralus")]
     [string]$Location = "eastus2",
     [string]$EnvironmentName = "cae-slatecast",
+    [string]$ExistingEnvironmentId = "",
     [string]$AppName = "ca-slatecast-signal",
     [string]$Image = "ghcr.io/REPLACE_OWNER/slatecast-server:latest",
     [string]$StunUrl = "stun:stun.cloudflare.com:3478",
@@ -129,11 +130,15 @@ $secretFlagDisplay = if ($secretsDisplay.Count -gt 0) {
     ""
 }
 
+$targetEnv = if (-not [string]::IsNullOrWhiteSpace($ExistingEnvironmentId)) { $ExistingEnvironmentId } else { $EnvironmentName }
+
 $displayCommands = @(
-    "az group create --name `"$ResourceGroup`" --location `"$Location`"",
-    "az containerapp env create --name `"$EnvironmentName`" --resource-group `"$ResourceGroup`" --location `"$Location`" --logs-destination none",
-    "az containerapp create --name `"$AppName`" --resource-group `"$ResourceGroup`" --environment `"$EnvironmentName`" --image `"$Image`" --target-port 8080 --ingress external --cpu 0.25 --memory 0.5Gi --min-replicas 0 --max-replicas 1$secretFlagDisplay --env-vars $envArgsDisplay"
+    "az group create --name `"$ResourceGroup`" --location `"$Location`""
 )
+if ([string]::IsNullOrWhiteSpace($ExistingEnvironmentId)) {
+    $displayCommands += "az containerapp env create --name `"$EnvironmentName`" --resource-group `"$ResourceGroup`" --location `"$Location`" --logs-destination none"
+}
+$displayCommands += "az containerapp create --name `"$AppName`" --resource-group `"$ResourceGroup`" --environment `"$targetEnv`" --image `"$Image`" --target-port 8080 --ingress external --cpu 0.25 --memory 0.5Gi --min-replicas 0 --max-replicas 1$secretFlagDisplay --env-vars $envArgsDisplay"
 
 if ($DryRun) {
     Write-Host "Planned Azure CLI Commands:" -ForegroundColor Yellow
@@ -150,14 +155,18 @@ Write-Host "Executing live provisioning..." -ForegroundColor Cyan
 az group create --name $ResourceGroup --location $Location
 if ($LASTEXITCODE -ne 0) { throw "az group create failed ($LASTEXITCODE)" }
 
-az containerapp env create --name $EnvironmentName --resource-group $ResourceGroup --location $Location --logs-destination none
-if ($LASTEXITCODE -ne 0) { throw "az containerapp env create failed ($LASTEXITCODE)" }
+if ([string]::IsNullOrWhiteSpace($ExistingEnvironmentId)) {
+    az containerapp env create --name $EnvironmentName --resource-group $ResourceGroup --location $Location --logs-destination none
+    if ($LASTEXITCODE -ne 0) { throw "az containerapp env create failed ($LASTEXITCODE)" }
+} else {
+    Write-Host "Reusing existing environment: $ExistingEnvironmentId" -ForegroundColor Cyan
+}
 
 $createArgs = @(
     "containerapp", "create",
     "--name", $AppName,
     "--resource-group", $ResourceGroup,
-    "--environment", $EnvironmentName,
+    "--environment", $targetEnv,
     "--image", $Image,
     "--target-port", "8080",
     "--ingress", "external",

@@ -18,6 +18,7 @@ const el = {
   remoteVideo: document.getElementById('remoteVideo'),
   waitingOverlay: document.getElementById('waitingOverlay'),
   waitingText: document.getElementById('waitingText'),
+  tapToPlayBtn: document.getElementById('tapToPlayBtn'),
   hudTop: document.getElementById('hudTop'),
   hudBottom: document.getElementById('hudBottom'),
   hudRoomLabel: document.getElementById('hudRoomLabel'),
@@ -291,10 +292,22 @@ async function connectToRoom(e) {
       },
       (state) => {
         if (state === 'streaming' || state === 'connected' || state === 'completed') {
-          el.waitingOverlay.classList.add('hidden');
+          if (el.tapToPlayBtn.classList.contains('hidden')) {
+            el.waitingOverlay.classList.add('hidden');
+          }
         } else if (state === 'failed') {
           el.waitingOverlay.classList.remove('hidden');
           el.waitingText.textContent = 'ICE FAILED — CHECK TURN / NETWORK';
+        }
+      },
+      (blocked) => {
+        if (blocked) {
+          el.waitingOverlay.classList.remove('hidden');
+          el.waitingText.textContent = 'AUTOPLAY PAUSED BY BROWSER';
+          el.tapToPlayBtn.classList.remove('hidden');
+        } else {
+          el.tapToPlayBtn.classList.add('hidden');
+          el.waitingOverlay.classList.add('hidden');
         }
       }
     );
@@ -327,6 +340,11 @@ function setupControls() {
   });
 
   el.disconnectBtn.addEventListener('click', () => disconnectSession('DISCONNECTED'));
+
+  el.tapToPlayBtn.addEventListener('click', () => {
+    viewer?.tryPlayVideo('user-tap');
+    revealHud();
+  });
 
   el.fitToggleBtn.addEventListener('click', () => {
     fillMode = !fillMode;
