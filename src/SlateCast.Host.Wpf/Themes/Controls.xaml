@@ -337,4 +337,159 @@
     <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
     <Setter Property="FontSize" Value="11" />
   </Style>
+
+  <!-- Global Dark ToolTip -->
+  <Style TargetType="ToolTip">
+    <Setter Property="Background" Value="{StaticResource BrushPanelSurface}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushHairlineBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+
+  <!-- Global Dark CheckBox -->
+  <Style TargetType="CheckBox">
+    <Setter Property="Foreground" Value="{StaticResource BrushTextMuted}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Border x:Name="Box" Width="14" Height="14" CornerRadius="2"
+                    Background="{StaticResource BrushBaseCanvas}"
+                    BorderBrush="{StaticResource BrushHairlineBorder}"
+                    BorderThickness="1" Margin="0,0,7,0">
+              <Path x:Name="Check" Data="M 2 7 L 5.5 10.5 L 12 3.5"
+                    Stroke="{StaticResource BrushAccentAmber}" StrokeThickness="1.8"
+                    Visibility="Collapsed" />
+            </Border>
+            <ContentPresenter VerticalAlignment="Center" />
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource BrushAccentAmber}" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource BrushTextMuted}" />
+              <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Global Dark ContextMenu & MenuItem -->
+  <Style TargetType="ContextMenu">
+    <Setter Property="Background" Value="{StaticResource BrushPanelSurface}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushHairlineBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="2" />
+  </Style>
+
+  <Style TargetType="MenuItem">
+    <Setter Property="Background" Value="{StaticResource BrushPanelSurface}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="MenuItem">
+          <Border x:Name="Root" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+              <Setter TargetName="Root" Property="Background" Value="{StaticResource BrushElevatedChrome}" />
+              <Setter Property="Foreground" Value="{StaticResource BrushAccentAmber}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Dark Slim ScrollBar -->
+  <Style TargetType="ScrollBar">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Background" Value="{StaticResource BrushBaseCanvas}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollBar">
+          <Grid Background="{TemplateBinding Background}">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Border Background="{StaticResource BrushHairlineBorder}" CornerRadius="3" Margin="1" />
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Segmented Studio TabControl / TabItem -->
+  <Style x:Key="StudioTabItem" TargetType="TabItem">
+    <Setter Property="Background" Value="{StaticResource BrushBaseCanvas}" />
+    <Setter Property="Foreground" Value="{StaticResource BrushTextMuted}" />
+    <Setter Property="BorderBrush" Value="{StaticResource BrushHairlineBorder}" />
+    <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TabItem">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="0,0,0,2"
+                  Padding="8,0">
+            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource BrushElevatedChrome}" />
+              <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource BrushAccentAmber}" />
+              <Setter Property="Foreground" Value="{StaticResource BrushAccentAmber}" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="StudioTabControl" TargetType="TabControl">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource StudioTabItem}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TabControl">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <UniformGrid Grid.Row="0" Rows="1" IsItemsHost="True"
+                         Background="{StaticResource BrushBaseCanvas}" />
+            <ContentPresenter Grid.Row="1" ContentSource="SelectedContent" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

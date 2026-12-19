@@ -1,28 +1,32 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using FFmpeg.AutoGen;
 using SlateCast.Shared.Presets;
 
 namespace SlateCast.Host.Wpf.Media;
 
 /// <summary>
-/// Direct FFmpeg.AutoGen 7.x H.264 encoder tuned specifically for iOS Safari and Android Chrome:
-/// - Scales any capture resolution cleanly to the active preset (e.g., 1920x1080 -> 1280x720)
-/// - Converts BGRA -> YUV420P via libswscale
-/// - Encodes H.264 Constrained Baseline (profile=baseline, bf=0, tune=zerolatency, preset=ultrafast)
-/// - Emits inline SPS/PPS headers on every IDR keyframe (repeat-headers=1, GOP = fps * 2)
-/// - Logs all init/encode errors directly to slatecast-crash.log
+/// Direct FFmpeg.AutoGen 7.x H.264 encoder with proper per-codec options and automatic fallback:
+/// - Allocates a fresh AVCodecContext per candidate encoder and frees immediately on failure
+/// - Never passes libx264-only options into h264_amf or h264_qsv
+/// - Configures h264_amf strictly with AV_PIX_FMT_NV12, usage=ultralowlatency, quality=speed, header_insertion_mode=idr
+/// - On any hardware codec open failure, logs av_strerror ONCE, remembers it failed for this session,
+///   and immediately falls back to libx264 (AV_PIX_FMT_YUV420P, baseline, repeat-headers=1, annexb=1, bframes=0)
 /// </summary>
 public sealed unsafe class H264EncoderService : IDisposable
 {
     private static readonly string LogPath = Path.Combine(AppContext.BaseDirectory, "slatecast-crash.log");
 
     private readonly object _lock = new();
+    private readonly HashSet<string> _failedCodecs = new(StringComparer.OrdinalIgnoreCase);
+
     private bool _ffmpegLoaded;
     private AVCodecContext* _codecCtx;
     private SwsContext* _swsCtx;
-    private AVFrame* _yuvFrame;
+    private AVFrame* _encFrame;
     private AVPacket* _packet;
+    private AVPixelFormat _activePixFmt = AVPixelFormat.AV_PIX_FMT_YUV420P;
 
     private int _srcW;
     private int _srcH;
@@ -37,6 +41,14 @@ public sealed unsafe class H264EncoderService : IDisposable
     public string StatusMessage { get; private set; } = "FFmpeg not initialized";
     public long EncodedFrameCount { get; private set; }
     public string ActiveEncoderName { get; private set; } = "none";
+    public string ActiveEncoderShortName => ActiveEncoderName switch
+    {
+        "h264_amf" => "AMF",
+        "h264_qsv" => "QSV",
+        "libx264" => "x264",
+        _ => ActiveEncoderName
+    };
+    public string EncoderPreference { get; set; } = "Auto";
 
     public void EnsureInitialized()
     {
@@ -68,24 +80,9 @@ public sealed unsafe class H264EncoderService : IDisposable
                 }
 
                 ffmpeg.RootPath = found;
-                var codec = ffmpeg.avcodec_find_encoder_by_name("libx264");
-                if (codec == null)
-                {
-                    codec = ffmpeg.avcodec_find_encoder(AVCodecID.AV_CODEC_ID_H264);
-                }
-
-                if (codec == null)
-                {
-                    IsNativeFfmpegReady = false;
-                    StatusMessage = "No H.264 encoder found in FFmpeg DLLs.";
-                    LogDiagnostic(StatusMessage);
-                    return;
-                }
-
-                ActiveEncoderName = Marshal.PtrToStringAnsi((IntPtr)codec->name) ?? "h264";
                 IsNativeFfmpegReady = true;
-                StatusMessage = $"FFmpeg ready ({ActiveEncoderName} @ {found})";
-                LogDiagnostic($"Initialized {StatusMessage}");
+                StatusMessage = $"FFmpeg ready ({found})";
+                LogDiagnostic(StatusMessage);
             }
             catch (Exception ex)
             {
@@ -112,7 +109,6 @@ public sealed unsafe class H264EncoderService : IDisposable
                 var targetW = Math.Max(2, preset.Width & ~1);
                 var targetH = Math.Max(2, preset.Height & ~1);
 
-                // Keep source aspect ratio inside preset box while ensuring even dimensions for YUV420P
                 if (srcWidth > 0 && srcHeight > 0)
                 {
                     var scale = Math.Min(1.0, Math.Min((double)targetW / srcWidth, (double)targetH / srcHeight));
@@ -126,13 +122,12 @@ public sealed unsafe class H264EncoderService : IDisposable
                     _fps != preset.Fps || _bitrateKbps != preset.TargetBitrateKbps)
                 {
                     ReleaseContexts();
-                    if (!InitializeContexts(srcWidth, srcHeight, targetW, targetH, preset.Fps, preset.TargetBitrateKbps))
+                    if (!InitializeContextsWithFallback(srcWidth, srcHeight, targetW, targetH, preset.Fps, preset.TargetBitrateKbps))
                     {
                         return null;
                     }
                 }
 
-                // Scale & convert BGRA -> YUV420P
                 fixed (byte* pSrc = bgraData)
                 {
                     byte_ptrArray4 srcSlices = default;
@@ -146,8 +141,8 @@ public sealed unsafe class H264EncoderService : IDisposable
                         srcLinesize,
                         0,
                         srcHeight,
-                        _yuvFrame->data,
-                        _yuvFrame->linesize);
+                        _encFrame->data,
+                        _encFrame->linesize);
 
                     if (scaledH <= 0)
                     {
@@ -156,25 +151,25 @@ public sealed unsafe class H264EncoderService : IDisposable
                     }
                 }
 
-                _yuvFrame->pts = _pts++;
+                _encFrame->pts = _pts++;
 
                 var sendKey = forceKeyFrame || _forceKeyFrame || EncodedFrameCount == 0;
                 if (sendKey)
                 {
                     _forceKeyFrame = false;
-                    _yuvFrame->pict_type = AVPictureType.AV_PICTURE_TYPE_I;
-                    _yuvFrame->flags |= ffmpeg.AV_FRAME_FLAG_KEY;
+                    _encFrame->pict_type = AVPictureType.AV_PICTURE_TYPE_I;
+                    _encFrame->flags |= ffmpeg.AV_FRAME_FLAG_KEY;
                 }
                 else
                 {
-                    _yuvFrame->pict_type = AVPictureType.AV_PICTURE_TYPE_NONE;
-                    _yuvFrame->flags &= ~ffmpeg.AV_FRAME_FLAG_KEY;
+                    _encFrame->pict_type = AVPictureType.AV_PICTURE_TYPE_NONE;
+                    _encFrame->flags &= ~ffmpeg.AV_FRAME_FLAG_KEY;
                 }
 
-                var ret = ffmpeg.avcodec_send_frame(_codecCtx, _yuvFrame);
+                var ret = ffmpeg.avcodec_send_frame(_codecCtx, _encFrame);
                 if (ret < 0)
                 {
-                    LogDiagnostic($"avcodec_send_frame failed: {ret}");
+                    LogDiagnostic($"avcodec_send_frame failed on {ActiveEncoderName}: {DescribeError(ret)}");
                     return null;
                 }
 
@@ -189,7 +184,7 @@ public sealed unsafe class H264EncoderService : IDisposable
                     }
                     if (ret < 0)
                     {
-                        LogDiagnostic($"avcodec_receive_packet failed: {ret}");
+                        LogDiagnostic($"avcodec_receive_packet failed on {ActiveEncoderName}: {DescribeError(ret)}");
                         return null;
                     }
 
@@ -200,10 +195,7 @@ public sealed unsafe class H264EncoderService : IDisposable
                     }
                 }
 
-                if (ms.Length == 0)
-                {
-                    return null;
-                }
+                if (ms.Length == 0) return null;
 
                 EncodedFrameCount++;
                 return ms.ToArray();
@@ -216,68 +208,43 @@ public sealed unsafe class H264EncoderService : IDisposable
         }
     }
 
-    private bool InitializeContexts(int srcW, int srcH, int dstW, int dstH, int fps, int bitrateKbps)
+    private bool InitializeContextsWithFallback(int srcW, int srcH, int dstW, int dstH, int fps, int bitrateKbps)
     {
-        var codec = ffmpeg.avcodec_find_encoder_by_name("libx264");
-        if (codec == null)
+        var candidates = EncoderPreference switch
         {
-            codec = ffmpeg.avcodec_find_encoder(AVCodecID.AV_CODEC_ID_H264);
-        }
-        if (codec == null)
+            "AMF" => new[] { "h264_amf", "libx264" },
+            "QSV" => new[] { "h264_qsv", "libx264" },
+            "x264" => new[] { "libx264" },
+            _ => new[] { "h264_amf", "h264_qsv", "libx264" }
+        };
+
+        foreach (var name in candidates)
         {
-            LogDiagnostic("H.264 codec not found during context init.");
-            return false;
+            if (_failedCodecs.Contains(name)) continue;
+
+            if (TryOpenCodec(name, dstW, dstH, fps, bitrateKbps, out var pixFmt))
+            {
+                ActiveEncoderName = name;
+                _activePixFmt = pixFmt;
+                break;
+            }
+
+            // Remember hardware codec failed so we never spam it again this session
+            if (name != "libx264")
+            {
+                _failedCodecs.Add(name);
+            }
         }
 
-        _codecCtx = ffmpeg.avcodec_alloc_context3(codec);
         if (_codecCtx == null)
         {
-            LogDiagnostic("avcodec_alloc_context3 returned null.");
-            return false;
-        }
-
-        _codecCtx->width = dstW;
-        _codecCtx->height = dstH;
-        _codecCtx->time_base = new AVRational { num = 1, den = Math.Max(1, fps) };
-        _codecCtx->framerate = new AVRational { num = Math.Max(1, fps), den = 1 };
-        _codecCtx->pix_fmt = AVPixelFormat.AV_PIX_FMT_YUV420P;
-        _codecCtx->bit_rate = bitrateKbps * 1000L;
-        _codecCtx->rc_max_rate = bitrateKbps * 1200L;
-        _codecCtx->rc_buffer_size = bitrateKbps * 2000;
-        _codecCtx->gop_size = Math.Max(15, fps * 2); // IDR every 2 seconds
-        _codecCtx->keyint_min = fps;
-        _codecCtx->max_b_frames = 0; // Zero B-frames for WebRTC low latency
-        _codecCtx->refs = 1;
-        _codecCtx->flags |= ffmpeg.AV_CODEC_FLAG_LOW_DELAY;
-
-        // Explicitly DO NOT set GLOBAL_HEADER so SPS/PPS stay inline with IDR keyframes for iOS Safari
-        _codecCtx->flags &= ~ffmpeg.AV_CODEC_FLAG_GLOBAL_HEADER;
-
-        AVDictionary* opts = null;
-        ffmpeg.av_dict_set(&opts, "preset", "ultrafast", 0);
-        ffmpeg.av_dict_set(&opts, "tune", "zerolatency", 0);
-        ffmpeg.av_dict_set(&opts, "profile", "baseline", 0);
-        ffmpeg.av_dict_set(&opts, "level", "3.1", 0);
-        ffmpeg.av_dict_set(&opts, "repeat-headers", "1", 0);
-        ffmpeg.av_dict_set(&opts, "annexb", "1", 0);
-        ffmpeg.av_dict_set(&opts, "x264-params", $"repeat-headers=1:scenecut=0:keyint={Math.Max(15, fps * 2)}:min-keyint={fps}:bframes=0", 0);
-
-        var openRes = ffmpeg.avcodec_open2(_codecCtx, codec, &opts);
-        if (opts != null)
-        {
-            ffmpeg.av_dict_free(&opts);
-        }
-
-        if (openRes < 0)
-        {
-            LogDiagnostic($"avcodec_open2 failed ({openRes}) for {dstW}x{dstH}@{fps}fps");
-            ReleaseContexts();
+            LogDiagnostic($"All H.264 encoder candidates failed for {dstW}x{dstH}@{fps}fps.");
             return false;
         }
 
         _swsCtx = ffmpeg.sws_getContext(
             srcW, srcH, AVPixelFormat.AV_PIX_FMT_BGRA,
-            dstW, dstH, AVPixelFormat.AV_PIX_FMT_YUV420P,
+            dstW, dstH, _activePixFmt,
             ffmpeg.SWS_BILINEAR, null, null, null);
 
         if (_swsCtx == null)
@@ -287,14 +254,14 @@ public sealed unsafe class H264EncoderService : IDisposable
             return false;
         }
 
-        _yuvFrame = ffmpeg.av_frame_alloc();
-        _yuvFrame->format = (int)AVPixelFormat.AV_PIX_FMT_YUV420P;
-        _yuvFrame->width = dstW;
-        _yuvFrame->height = dstH;
-        var bufRes = ffmpeg.av_frame_get_buffer(_yuvFrame, 32);
+        _encFrame = ffmpeg.av_frame_alloc();
+        _encFrame->format = (int)_activePixFmt;
+        _encFrame->width = dstW;
+        _encFrame->height = dstH;
+        var bufRes = ffmpeg.av_frame_get_buffer(_encFrame, 32);
         if (bufRes < 0)
         {
-            LogDiagnostic($"av_frame_get_buffer failed ({bufRes}).");
+            LogDiagnostic($"av_frame_get_buffer failed: {DescribeError(bufRes)}");
             ReleaseContexts();
             return false;
         }
@@ -309,8 +276,85 @@ public sealed unsafe class H264EncoderService : IDisposable
         _bitrateKbps = bitrateKbps;
         _pts = 0;
 
-        LogDiagnostic($"Encoder configured: {srcW}x{srcH} -> {dstW}x{dstH} @ {fps}fps, {bitrateKbps}kbps, baseline yuv420p, repeat-headers=1");
+        StatusMessage = $"Encoder: {ActiveEncoderShortName} ({dstW}x{dstH}@{fps})";
+        LogDiagnostic($"Encoder configured: {ActiveEncoderName} {srcW}x{srcH} -> {dstW}x{dstH} @ {fps}fps, {bitrateKbps}kbps, pix_fmt={_activePixFmt}");
         return true;
+    }
+
+    private bool TryOpenCodec(string name, int dstW, int dstH, int fps, int bitrateKbps, out AVPixelFormat chosenPixFmt)
+    {
+        chosenPixFmt = name == "libx264" ? AVPixelFormat.AV_PIX_FMT_YUV420P : AVPixelFormat.AV_PIX_FMT_NV12;
+
+        var codec = ffmpeg.avcodec_find_encoder_by_name(name);
+        if (codec == null) return false;
+
+        var ctx = ffmpeg.avcodec_alloc_context3(codec);
+        if (ctx == null) return false;
+
+        ctx->width = dstW;
+        ctx->height = dstH;
+        ctx->time_base = new AVRational { num = 1, den = Math.Max(1, fps) };
+        ctx->framerate = new AVRational { num = Math.Max(1, fps), den = 1 };
+        ctx->pix_fmt = chosenPixFmt;
+        ctx->bit_rate = bitrateKbps * 1000L;
+        ctx->rc_max_rate = bitrateKbps * 1200L;
+        ctx->rc_buffer_size = bitrateKbps * 2000;
+        ctx->gop_size = Math.Max(15, fps * 2);
+        ctx->keyint_min = fps;
+        ctx->max_b_frames = 0;
+        ctx->refs = 1;
+        ctx->flags |= ffmpeg.AV_CODEC_FLAG_LOW_DELAY;
+        ctx->flags &= ~ffmpeg.AV_CODEC_FLAG_GLOBAL_HEADER;
+
+        AVDictionary* opts = null;
+        if (name == "h264_amf")
+        {
+            ffmpeg.av_dict_set(&opts, "usage", "ultralowlatency", 0);
+            ffmpeg.av_dict_set(&opts, "quality", "speed", 0);
+            ffmpeg.av_dict_set(&opts, "header_insertion_mode", "idr", 0);
+        }
+        else if (name == "h264_qsv")
+        {
+            ffmpeg.av_dict_set(&opts, "preset", "veryfast", 0);
+            ffmpeg.av_dict_set(&opts, "look_ahead", "0", 0);
+        }
+        else if (name == "libx264")
+        {
+            ffmpeg.av_dict_set(&opts, "preset", "ultrafast", 0);
+            ffmpeg.av_dict_set(&opts, "tune", "zerolatency", 0);
+            ffmpeg.av_dict_set(&opts, "profile", "baseline", 0);
+            ffmpeg.av_dict_set(&opts, "x264-params",
+                $"repeat-headers=1:annexb=1:scenecut=0:keyint={Math.Max(15, fps * 2)}:min-keyint={fps}:bframes=0", 0);
+        }
+
+        var openRes = ffmpeg.avcodec_open2(ctx, codec, &opts);
+        if (opts != null)
+        {
+            ffmpeg.av_dict_free(&opts);
+        }
+
+        if (openRes < 0)
+        {
+            LogDiagnostic($"avcodec_open2 failed on {name} ({dstW}x{dstH}@{fps}fps): {DescribeError(openRes)}. Falling back.");
+            ffmpeg.avcodec_free_context(&ctx);
+            return false;
+        }
+
+        _codecCtx = ctx;
+        chosenPixFmt = ctx->pix_fmt;
+        return true;
+    }
+
+    private static string DescribeError(int err)
+    {
+        var buf = new byte[256];
+        fixed (byte* p = buf)
+        {
+            _ = ffmpeg.av_strerror(err, p, (ulong)buf.Length);
+        }
+        var len = Array.IndexOf(buf, (byte)0);
+        var text = len > 0 ? Encoding.ASCII.GetString(buf, 0, len) : "unknown";
+        return $"{err} ({text})";
     }
 
     private void ReleaseContexts()
@@ -320,10 +364,10 @@ public sealed unsafe class H264EncoderService : IDisposable
             fixed (AVPacket** p = &_packet) ffmpeg.av_packet_free(p);
             _packet = null;
         }
-        if (_yuvFrame != null)
+        if (_encFrame != null)
         {
-            fixed (AVFrame** p = &_yuvFrame) ffmpeg.av_frame_free(p);
-            _yuvFrame = null;
+            fixed (AVFrame** p = &_encFrame) ffmpeg.av_frame_free(p);
+            _encFrame = null;
         }
         if (_swsCtx != null)
         {

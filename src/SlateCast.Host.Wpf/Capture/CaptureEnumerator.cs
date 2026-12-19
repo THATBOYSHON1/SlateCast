@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using SharpDX.DXGI;
@@ -6,9 +7,14 @@ namespace SlateCast.Host.Wpf.Capture;
 
 /// <summary>
 /// Enumerates connected DXGI displays and visible top-level application windows.
+/// Filters out cloaked UWP helpers (DWMWA_CLOAKED), tool windows, zero-size windows, and SlateCast itself.
 /// </summary>
 public static class CaptureEnumerator
 {
+    private const int DWMWA_CLOAKED = 14;
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_TOOLWINDOW = 0x00000080;
+
     private delegate bool EnumWindowsProc(nint hWnd, nint lParam);
 
     [DllImport("user32.dll")]
@@ -26,6 +32,15 @@ public static class CaptureEnumerator
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(nint hWnd, out RECT lpRect);
 
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(nint hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
     {
@@ -35,6 +50,7 @@ public static class CaptureEnumerator
     public static IReadOnlyList<CaptureSourceItem> EnumerateSources()
     {
         var items = new List<CaptureSourceItem>();
+        var selfPid = (uint)Environment.ProcessId;
 
         try
         {
@@ -64,12 +80,22 @@ public static class CaptureEnumerator
         }
         catch
         {
-            // Fallback empty display entry handled by caller
+            // ignore DXGI enumeration error
         }
 
         EnumWindows((hWnd, _) =>
         {
             if (!IsWindowVisible(hWnd)) return true;
+
+            var exStyle = GetWindowLong(hWnd, GWL_EXSTYLE);
+            if ((exStyle & WS_EX_TOOLWINDOW) != 0) return true;
+
+            if (DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out var cloaked, sizeof(int)) == 0 && cloaked != 0)
+                return true;
+
+            GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pid == (uint)selfPid) return true;
+
             var len = GetWindowTextLength(hWnd);
             if (len <= 0) return true;
 
@@ -83,10 +109,21 @@ public static class CaptureEnumerator
             var title = sb.ToString().Trim();
             if (string.IsNullOrWhiteSpace(title) || title == "Program Manager") return true;
 
-            var shortTitle = title.Length > 42 ? title[..42] + "..." : title;
+            var procName = "App";
+            try
+            {
+                using var proc = Process.GetProcessById((int)pid);
+                if (!string.IsNullOrWhiteSpace(proc.ProcessName)) procName = proc.ProcessName;
+            }
+            catch
+            {
+                // process may have exited
+            }
+
+            var shortTitle = title.Length > 38 ? title[..38] + "..." : title;
             items.Add(new CaptureSourceItem(
                 Id: $"window:{hWnd}",
-                DisplayName: $"Window: {shortTitle}",
+                DisplayName: $"[{procName}] {shortTitle}",
                 Kind: CaptureSourceKind.Window,
                 AdapterIndex: 0,
                 OutputIndex: 0,

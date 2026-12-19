@@ -63,6 +63,11 @@ public sealed class WebRtcHostService(HostSignalingClient signaling, H264Encoder
         var videoTrack = new MediaStreamTrack(videoFormat, MediaStreamStatusEnum.SendOnly);
         pc.addTrack(videoTrack);
 
+        // Add Opus 48 kHz stereo SendOnly audio track
+        var audioFormat = new AudioFormat(AudioCodecsEnum.OPUS, 111, 48000, 2);
+        var audioTrack = new MediaStreamTrack(audioFormat, MediaStreamStatusEnum.SendOnly);
+        pc.addTrack(audioTrack);
+
         // Hook up RTCP feedback (PLI/FIR) so Safari / Chrome keyframe requests trigger an immediate IDR frame
         pc.OnReceiveReport += (_, mediaType, report) =>
         {
@@ -180,6 +185,19 @@ public sealed class WebRtcHostService(HostSignalingClient signaling, H264Encoder
             }
         }
         return encoded.Length;
+    }
+
+    public void PushAudioFrame(byte[] opusPacket, uint durationRtp)
+    {
+        if (_peers.IsEmpty || opusPacket.Length == 0) return;
+
+        foreach (var pc in _peers.Values)
+        {
+            if (pc.connectionState == RTCPeerConnectionState.connected)
+            {
+                pc.SendAudio(durationRtp, opusPacket);
+            }
+        }
     }
 
     public void RemovePeerByViewerId(string viewerId)

@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using Application = System.Windows.Application;
+using MessageBox = System.Windows.MessageBox;
 
 namespace SlateCast.Host.Wpf;
 
@@ -53,7 +55,16 @@ public partial class App : Application
 
     private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
-        WriteCrashLog("TaskScheduler.UnobservedTaskException", e.Exception);
         e.SetObserved();
+
+        var innerList = e.Exception.Flatten().InnerExceptions;
+        var allBenignTeardown = innerList.Count > 0 && innerList.All(ex =>
+            ex is OperationCanceledException ||
+            ex is System.Net.Sockets.SocketException sock && sock.SocketErrorCode == System.Net.Sockets.SocketError.OperationAborted);
+
+        if (!allBenignTeardown)
+        {
+            WriteCrashLog("TaskScheduler.UnobservedTaskException", e.Exception);
+        }
     }
 }

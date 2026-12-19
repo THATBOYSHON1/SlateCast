@@ -19,14 +19,37 @@ public sealed class DxgiCaptureService : ICaptureSource
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(nint hWnd, out RECT lpRect);
 
+    [DllImport("user32.dll")]
+    private static extern bool GetClientRect(nint hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint hWnd, ref POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(nint hWnd);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
     {
         public int Left, Top, Right, Bottom;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X, Y;
+    }
+
     private CancellationTokenSource? _cts;
     private Task? _captureTask;
+    private byte[]? _lastGoodWindowFrame;
+    private int _lastGoodWindowW;
+    private int _lastGoodWindowH;
+
+    public bool ClientAreaCrop { get; set; }
+    public int TopCropPixels { get; set; }
+    public Func<byte[], int, int, int, int, byte[]?>? FramePostProcessor { get; set; }
+    public bool IsTargetMinimized { get; private set; }
 
     public bool IsRunning => _captureTask is { IsCompleted: false };
 
@@ -147,19 +170,62 @@ public sealed class DxgiCaptureService : ICaptureSource
                         device.ImmediateContext.UnmapSubresource(stagingTex, 0);
                     }
 
-                    if (source.Kind == CaptureSourceKind.Window && source.WindowHandle != 0 &&
-                        GetWindowRect(source.WindowHandle, out var rect))
+                    if (source.Kind == CaptureSourceKind.Window && source.WindowHandle != 0)
                     {
-                        var cropX = Math.Clamp(rect.Left - desktopBounds.Left, 0, screenW - 1);
-                        var cropY = Math.Clamp(rect.Top - desktopBounds.Top, 0, screenH - 1);
-                        var cropW = Math.Clamp(rect.Right - rect.Left, 2, screenW - cropX) & ~1;
-                        var cropH = Math.Clamp(rect.Bottom - rect.Top, 2, screenH - cropY) & ~1;
+                        if (IsIconic(source.WindowHandle))
+                        {
+                            IsTargetMinimized = true;
+                            if (_lastGoodWindowFrame is not null && _lastGoodWindowW > 0 && _lastGoodWindowH > 0)
+                            {
+                                FrameCaptured?.Invoke(this, new CapturedFrameEventArgs(_lastGoodWindowFrame, _lastGoodWindowW, _lastGoodWindowH, _lastGoodWindowW * 4, Stopwatch.GetTimestamp()));
+                            }
+                            continue;
+                        }
+                        IsTargetMinimized = false;
+
+                        int cropLeft, cropTop, cropW, cropH;
+                        if (ClientAreaCrop && GetClientRect(source.WindowHandle, out var crect))
+                        {
+                            var pt = new POINT { X = 0, Y = 0 };
+                            _ = ClientToScreen(source.WindowHandle, ref pt);
+                            cropLeft = pt.X - desktopBounds.Left;
+                            cropTop = pt.Y - desktopBounds.Top;
+                            cropW = crect.Right - crect.Left;
+                            cropH = crect.Bottom - crect.Top;
+                        }
+                        else if (GetWindowRect(source.WindowHandle, out var rect))
+                        {
+                            cropLeft = rect.Left - desktopBounds.Left;
+                            cropTop = rect.Top - desktopBounds.Top;
+                            cropW = rect.Right - rect.Left;
+                            cropH = rect.Bottom - rect.Top;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+
+                        var extraTop = Math.Clamp(TopCropPixels, 0, Math.Max(0, cropH - 32));
+                        cropTop += extraTop;
+                        cropH -= extraTop;
+
+                        var cropX = Math.Clamp(cropLeft, 0, screenW - 2);
+                        var cropY = Math.Clamp(cropTop, 0, screenH - 2);
+                        cropW = Math.Clamp(cropW, 2, screenW - cropX) & ~1;
+                        cropH = Math.Clamp(cropH, 2, screenH - cropY) & ~1;
+
                         var cropped = CropBgra(fullBuffer, screenW, cropX, cropY, cropW, cropH);
-                        FrameCaptured?.Invoke(this, new CapturedFrameEventArgs(cropped, cropW, cropH, cropW * 4, Stopwatch.GetTimestamp()));
+                        var processed = FramePostProcessor?.Invoke(cropped, cropW, cropH, desktopBounds.Left + cropX, desktopBounds.Top + cropY) ?? cropped;
+                        _lastGoodWindowFrame = processed;
+                        _lastGoodWindowW = cropW;
+                        _lastGoodWindowH = cropH;
+                        FrameCaptured?.Invoke(this, new CapturedFrameEventArgs(processed, cropW, cropH, cropW * 4, Stopwatch.GetTimestamp()));
                     }
                     else
                     {
-                        FrameCaptured?.Invoke(this, new CapturedFrameEventArgs(fullBuffer, screenW, screenH, screenW * 4, Stopwatch.GetTimestamp()));
+                        IsTargetMinimized = false;
+                        var processed = FramePostProcessor?.Invoke(fullBuffer, screenW, screenH, desktopBounds.Left, desktopBounds.Top) ?? fullBuffer;
+                        FrameCaptured?.Invoke(this, new CapturedFrameEventArgs(processed, screenW, screenH, screenW * 4, Stopwatch.GetTimestamp()));
                     }
                 }
                 catch (SharpDXException ex) when (ex.ResultCode == SharpDX.DXGI.ResultCode.WaitTimeout)

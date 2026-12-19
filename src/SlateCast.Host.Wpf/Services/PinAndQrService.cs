@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
 using QRCoder;
+using Point = System.Windows.Point;
+using Color = System.Windows.Media.Color;
 
 namespace SlateCast.Host.Wpf.Services;
 

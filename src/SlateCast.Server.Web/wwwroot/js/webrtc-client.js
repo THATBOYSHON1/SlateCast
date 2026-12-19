@@ -3,7 +3,7 @@
  * ICE candidate queuing, and full inbound-rtp decode diagnostics.
  */
 export class WebRtcViewer {
-  constructor(videoEl, signaling, iceServers, log, onStats, onState, onAutoplayBlocked) {
+  constructor(videoEl, signaling, iceServers, log, onStats, onState, onAutoplayBlocked, onAudioTrack) {
     this.videoEl = videoEl;
     this.signaling = signaling;
     this.iceServers = iceServers;
@@ -11,6 +11,7 @@ export class WebRtcViewer {
     this.onStats = onStats;
     this.onState = onState;
     this.onAutoplayBlocked = onAutoplayBlocked;
+    this.onAudioTrack = onAudioTrack;
     this.pc = null;
     this.roomPin = null;
     this.hostConnectionId = null;
@@ -55,6 +56,9 @@ export class WebRtcViewer {
         this.videoEl.srcObject = stream;
       }
       this.tryPlayVideo('ontrack');
+      if (event.track.kind === 'audio') {
+        this.onAudioTrack?.();
+      }
       this.onState?.('streaming');
     };
 

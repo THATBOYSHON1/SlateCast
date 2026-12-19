@@ -83,6 +83,12 @@
       <button id="tapToPlayBtn" type="button" class="btn btn-primary hidden" style="margin-top:8px;">Tap to Play Stream</button>
     </div>
 
+    <!-- Clean non-intrusive audio unmute prompt for iOS Safari -->
+    <button id="audioUnmuteBanner" type="button" class="audio-unmute-banner hidden">
+      <span class="dot live"></span>
+      <span>AUDIO LIVE — TAP TO UNMUTE</span>
+    </button>
+
     <div id="hudTop" class="hud hud-top">
       <div class="hud-group">
         <button id="disconnectBtn" type="button" class="hud-btn" title="Disconnect">

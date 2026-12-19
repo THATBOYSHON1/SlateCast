@@ -136,8 +136,16 @@ public sealed class HostSignalingClient : IAsyncDisposable
 
     public async Task ReportTelemetryAsync(string pin, TelemetrySnapshot snapshot)
     {
-        if (_connection is null || !IsConnected) return;
-        await _connection.InvokeAsync(nameof(ISignalHubServer.ReportTelemetry), pin, snapshot);
+        var conn = _connection;
+        if (conn is null || conn.State != HubConnectionState.Connected) return;
+        try
+        {
+            await conn.InvokeAsync(nameof(ISignalHubServer.ReportTelemetry), pin, snapshot);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Normal during disconnect / teardown
+        }
     }
 
     public async Task DisconnectAsync()

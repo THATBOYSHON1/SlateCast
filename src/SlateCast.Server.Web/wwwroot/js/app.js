@@ -19,6 +19,7 @@ const el = {
   waitingOverlay: document.getElementById('waitingOverlay'),
   waitingText: document.getElementById('waitingText'),
   tapToPlayBtn: document.getElementById('tapToPlayBtn'),
+  audioUnmuteBanner: document.getElementById('audioUnmuteBanner'),
   hudTop: document.getElementById('hudTop'),
   hudBottom: document.getElementById('hudBottom'),
   hudRoomLabel: document.getElementById('hudRoomLabel'),
@@ -190,6 +191,17 @@ function applyTransform() {
   el.zoomLabel.textContent = `${zoom.toFixed(1)}x`;
 }
 
+function setAudioMuted(isMuted) {
+  el.remoteVideo.muted = isMuted;
+  el.muteLabel.textContent = isMuted ? 'Muted' : 'Audio';
+  el.muteWave.style.opacity = isMuted ? '0.25' : '1';
+  if (!isMuted) {
+    el.audioUnmuteBanner?.classList.add('hidden');
+  }
+  el.remoteVideo.play().catch(() => {});
+  revealHud();
+}
+
 function resetZoom() {
   zoom = 1;
   panX = 0;
@@ -309,6 +321,11 @@ async function connectToRoom(e) {
           el.tapToPlayBtn.classList.add('hidden');
           el.waitingOverlay.classList.add('hidden');
         }
+      },
+      () => {
+        if (el.remoteVideo.muted) {
+          el.audioUnmuteBanner?.classList.remove('hidden');
+        }
       }
     );
 
@@ -359,12 +376,11 @@ function setupControls() {
   });
 
   el.muteBtn.addEventListener('click', () => {
-    el.remoteVideo.muted = !el.remoteVideo.muted;
-    const isMuted = el.remoteVideo.muted;
-    el.muteLabel.textContent = isMuted ? 'Muted' : 'Audio';
-    el.muteWave.style.opacity = isMuted ? '0.25' : '1';
-    el.remoteVideo.play().catch(() => {});
-    revealHud();
+    setAudioMuted(!el.remoteVideo.muted);
+  });
+
+  el.audioUnmuteBanner?.addEventListener('click', () => {
+    setAudioMuted(false);
   });
 
   el.fullscreenBtn.addEventListener('click', async () => {

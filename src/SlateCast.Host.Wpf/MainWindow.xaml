@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="SlateCast"
-        Width="1240" Height="740"
-        MinWidth="1100" MinHeight="680"
+        Width="1280" Height="780"
+        MinWidth="1120" MinHeight="700"
         WindowStyle="None"
         ResizeMode="CanResize"
         Background="{StaticResource BrushBaseCanvas}">
@@ -36,7 +36,6 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- Left: Geometric mark + App name + Server mode badge -->
         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
           <Canvas Width="18" Height="18" Margin="0,0,8,0">
             <Rectangle Canvas.Left="1" Canvas.Top="2" Width="11" Height="8" RadiusX="1" RadiusY="1"
@@ -54,7 +53,6 @@
           </Border>
         </StackPanel>
 
-        <!-- Center: Session State -->
         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
           <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
             <Ellipse.Style>
@@ -64,17 +62,17 @@
                   <DataTrigger Binding="{Binding IsBroadcasting}" Value="True">
                     <Setter Property="Fill" Value="{StaticResource BrushStatusLive}" />
                   </DataTrigger>
+                  <DataTrigger Binding="{Binding IsCurtainEffective}" Value="True">
+                    <Setter Property="Fill" Value="{StaticResource BrushAccentAmber}" />
+                  </DataTrigger>
                 </Style.Triggers>
               </Style>
             </Ellipse.Style>
           </Ellipse>
-          <TextBlock Text="{Binding SessionStateText}"
-                     FontFamily="{StaticResource FontMono}"
-                     FontSize="11.5" FontWeight="SemiBold"
-                     VerticalAlignment="Center" />
+          <TextBlock Text="{Binding SessionStateText}" FontFamily="{StaticResource FontMono}"
+                     FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
 
-        <!-- Right: Native-style window controls -->
         <StackPanel Grid.Column="2" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
           <Button Style="{StaticResource CaptionButton}" Click="OnMinimizeClick" ToolTip="Minimize">
             <Path Data="{StaticResource IconMin}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2" Width="16" Height="16" />
@@ -92,25 +90,22 @@
       <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="315" />
+          <ColumnDefinition Width="330" />
         </Grid.ColumnDefinitions>
 
-        <!-- LEFT: Local Monitor Preview + 38px Telemetry Strip -->
+        <!-- LEFT: Monitor Preview + 38px Telemetry Strip -->
         <Grid Grid.Column="0" Background="{StaticResource BrushViewportMatte}">
           <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="38" />
           </Grid.RowDefinitions>
 
-          <!-- Preview Canvas -->
           <Grid Grid.Row="0" Margin="12">
-            <!-- Subtle corner alignment ticks -->
             <Border BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1" Background="{StaticResource BrushViewportMatte}">
               <Grid>
                 <Image Source="{Binding PreviewBitmap}" Stretch="Uniform"
                        RenderOptions.BitmapScalingMode="HighQuality" />
 
-                <!-- Placeholder when standby -->
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                   <StackPanel.Style>
                     <Style TargetType="StackPanel">
@@ -128,34 +123,37 @@
                              FontSize="11" Foreground="#5E718B" HorizontalAlignment="Center" />
                 </StackPanel>
 
-                <!-- Preview Paused Badge -->
-                <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10"
-                        Padding="7,3" CornerRadius="3"
-                        Background="#CC10151C" BorderBrush="{StaticResource BrushAccentAmber}" BorderThickness="1"
-                        Visibility="{Binding IsPreviewPaused, Converter={StaticResource BoolToVis}}">
-                  <TextBlock Text="PREVIEW PAUSED (STILL BROADCASTING)" FontFamily="{StaticResource FontMono}"
-                             FontSize="10" Foreground="{StaticResource BrushAccentAmber}" />
+                <!-- Curtain Active Overlay Badge -->
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Padding="16,10" CornerRadius="4"
+                        Background="#E610151C" BorderBrush="{StaticResource BrushAccentAmber}" BorderThickness="1"
+                        Visibility="{Binding IsCurtainEffective, Converter={StaticResource BoolToVis}}">
+                  <StackPanel>
+                    <TextBlock Text="STREAM PAUSED — PRIVACY CURTAIN" FontFamily="{StaticResource FontMono}"
+                               FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmber}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Press Ctrl+Shift+P to resume" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" HorizontalAlignment="Center" Margin="0,3,0,0" />
+                  </StackPanel>
                 </Border>
 
-                <!-- Pause/Resume Local Preview Button -->
-                <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
-                        Style="{StaticResource StudioButton}" Click="OnTogglePreviewPauseClick"
-                        Padding="8,4">
-                  <StackPanel Orientation="Horizontal">
-                    <Path Data="{StaticResource IconEyeOff}" Stroke="{StaticResource BrushTextPrimary}" StrokeThickness="1.2"
-                          Width="14" Height="14" Margin="0,0,5,0" />
-                    <TextBlock Text="{Binding PreviewToggleLabel}" FontSize="10.5" FontFamily="{StaticResource FontMono}" />
-                  </StackPanel>
-                </Button>
+                <!-- Top-Right Preview Controls -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10">
+                  <Button Style="{StaticResource StudioButton}" Click="OnToggleCurtainClick" Padding="8,4" Margin="0,0,6,0">
+                    <TextBlock Text="CURTAIN" FontSize="10" FontFamily="{StaticResource FontMono}" />
+                  </Button>
+                  <Button Style="{StaticResource StudioButton}" Click="OnTogglePreviewPauseClick" Padding="8,4">
+                    <TextBlock Text="{Binding PreviewToggleLabel}" FontSize="10" FontFamily="{StaticResource FontMono}" />
+                  </Button>
+                </StackPanel>
               </Grid>
             </Border>
           </Grid>
 
           <!-- 38px Bottom Telemetry Strip -->
           <Border Grid.Row="1" Background="{StaticResource BrushPanelSurface}"
-                  BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="0,1,0,0" Padding="14,0">
+                  BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="0,1,0,0" Padding="12,0">
             <Grid VerticalAlignment="Center">
               <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -164,192 +162,367 @@
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
 
-              <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,18,0">
-                <TextBlock Text="FPS " FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" />
-                <TextBlock Text="{Binding TelemetryFps}" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" />
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,14,0">
+                <TextBlock Text="FPS " FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextMuted}" />
+                <TextBlock Text="{Binding TelemetryFps}" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" />
               </StackPanel>
 
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,18,0">
-                <TextBlock Text="BITRATE " FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" />
-                <TextBlock Text="{Binding TelemetryBitrate}" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,14,0">
+                <TextBlock Text="BIT " FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextMuted}" />
+                <TextBlock Text="{Binding TelemetryBitrate}" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" />
               </StackPanel>
 
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,18,0">
-                <TextBlock Text="RTT " FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" />
-                <TextBlock Text="{Binding TelemetryRtt}" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,14,0">
+                <TextBlock Text="ENC " FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextMuted}" />
+                <TextBlock Text="{Binding TelemetryEncoder}" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmber}" />
               </StackPanel>
 
-              <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,0,18,0">
-                <TextBlock Text="ICE " FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" />
-                <TextBlock Text="{Binding TelemetryIcePath}" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold"
-                           Foreground="{StaticResource BrushStatusLive}" />
+              <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="0,0,14,0" VerticalAlignment="Center">
+                <TextBlock Text="OPUS 48k " FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextMuted}" />
+                <ProgressBar Width="46" Height="7" Minimum="0" Maximum="100" Value="{Binding AudioLevelPercent, Mode=OneWay}"
+                             Background="{StaticResource BrushBaseCanvas}" Foreground="{StaticResource BrushStatusLive}"
+                             BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1" Margin="0,0,5,0" />
+                <TextBlock Text="{Binding AudioLevelDbText}" FontFamily="{StaticResource FontMono}" FontSize="10" />
               </StackPanel>
 
-              <StackPanel Grid.Column="4" Orientation="Horizontal">
-                <TextBlock Text="DROP " FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" />
-                <TextBlock Text="{Binding TelemetryDropped}" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" />
+              <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="0,0,14,0">
+                <TextBlock Text="ICE " FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextMuted}" />
+                <TextBlock Text="{Binding TelemetryIcePath}" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushStatusLive}" />
               </StackPanel>
 
-              <TextBlock Grid.Column="5" Text="{Binding StatusMessage}"
-                         HorizontalAlignment="Right" FontSize="11"
-                         Foreground="{StaticResource BrushTextMuted}"
-                         TextTrimming="CharacterEllipsis" Margin="14,0,0,0" />
+              <StackPanel Grid.Column="5" Orientation="Horizontal">
+                <TextBlock Text="DROP " FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextMuted}" />
+                <TextBlock Text="{Binding TelemetryDropped}" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold" />
+              </StackPanel>
+
+              <TextBlock Grid.Column="6" Text="{Binding StatusMessage}" HorizontalAlignment="Right" FontSize="10.5"
+                         Foreground="{StaticResource BrushTextMuted}" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" />
             </Grid>
           </Border>
         </Grid>
 
-        <!-- RIGHT: Fixed 315px Docked Inspector Rail -->
+        <!-- RIGHT: Fixed 330px Tabbed Inspector Rail -->
         <Border Grid.Column="1" Background="{StaticResource BrushPanelSurface}"
                 BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1,0,0,0">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="14">
+          <TabControl Style="{StaticResource StudioTabControl}">
 
-              <!-- Section 1: SOURCE -->
-              <TextBlock Text="SOURCE" Style="{StaticResource SectionLabel}" />
-              <Grid Margin="0,0,0,10">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <ComboBox Grid.Column="0" Style="{StaticResource StudioComboBox}"
-                          ItemsSource="{Binding Sources}"
-                          SelectedItem="{Binding SelectedSource}"
-                          DisplayMemberPath="DisplayName" />
-                <Button Grid.Column="1" Margin="6,0,0,0" Width="30" Height="30" Padding="0"
-                        Style="{StaticResource StudioButton}" Click="OnRefreshSourcesClick" ToolTip="Refresh sources">
-                  <Path Data="{StaticResource IconRefresh}" Stroke="{StaticResource BrushTextPrimary}" StrokeThickness="1.3" Width="15" Height="15" />
-                </Button>
-              </Grid>
-
-              <TextBlock Text="QUALITY PRESET" Style="{StaticResource SectionLabel}" Margin="0,2,0,6" />
-              <UniformGrid Columns="4" Margin="0,0,0,14">
-                <RadioButton Content="720p30" GroupName="Preset" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsPreset720p30}" />
-                <RadioButton Content="1080p30" GroupName="Preset" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsPreset1080p30}" />
-                <RadioButton Content="720p60" GroupName="Preset" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsPreset720p60}" />
-                <RadioButton Content="540p" GroupName="Preset" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsPreset540p24}" Margin="0" />
-              </UniformGrid>
-
-              <Rectangle Height="1" Fill="{StaticResource BrushHairlineBorder}" Margin="0,0,0,14" />
-
-              <!-- Section 2: BROADCAST ACTION -->
-              <Button Click="OnBroadcastClick" Content="{Binding BroadcastButtonText}" Margin="0,0,0,14">
-                <Button.Style>
-                  <Style TargetType="Button" BasedOn="{StaticResource PrimaryBroadcastButton}">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding IsBroadcasting}" Value="True">
-                        <Setter Property="Background" Value="{StaticResource BrushStatusStop}" />
-                        <Setter Property="BorderBrush" Value="{StaticResource BrushStatusStop}" />
-                        <Setter Property="Foreground" Value="#FFFFFF" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-              </Button>
-
-              <Rectangle Height="1" Fill="{StaticResource BrushHairlineBorder}" Margin="0,0,0,14" />
-
-              <!-- Section 3: MOBILE CONNECT -->
-              <TextBlock Text="MOBILE CONNECT" Style="{StaticResource SectionLabel}" />
-              <Grid Margin="0,0,0,14">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="108" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0" Background="{StaticResource BrushViewportMatte}"
-                        BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1"
-                        CornerRadius="4" Padding="4" Width="104" Height="104">
-                  <Image Source="{Binding QrImage}" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                </Border>
-
-                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                  <TextBlock Text="ROOM PIN" FontSize="10" Foreground="{StaticResource BrushTextMuted}" Margin="0,0,0,2" />
-                  <TextBlock Text="{Binding FormattedPin}" FontFamily="{StaticResource FontMono}"
-                             FontSize="22" FontWeight="Bold" Foreground="{StaticResource BrushTextPrimary}"
-                             Margin="0,0,0,8" />
-
-                  <Grid>
+            <!-- ===== TAB 1: CAST ===== -->
+            <TabItem Header="CAST">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="13">
+                  <TextBlock Text="SOURCE" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                  <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="6" />
-                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Button Grid.Column="0" Style="{StaticResource StudioButton}" Click="OnCopyLinkClick" Padding="6,4">
-                      <TextBlock Text="COPY" FontSize="10.5" FontFamily="{StaticResource FontMono}" />
-                    </Button>
-                    <Button Grid.Column="2" Style="{StaticResource StudioButton}" Click="OnRotatePinClick" Padding="6,4">
-                      <TextBlock Text="ROTATE" FontSize="10.5" FontFamily="{StaticResource FontMono}" />
+                    <ComboBox Grid.Column="0" Style="{StaticResource StudioComboBox}"
+                              ItemsSource="{Binding Sources}"
+                              SelectedItem="{Binding SelectedSource}"
+                              DisplayMemberPath="DisplayName" />
+                    <Button Grid.Column="1" Margin="6,0,0,0" Width="30" Height="30" Padding="0"
+                            Style="{StaticResource StudioButton}" Click="OnRefreshSourcesClick" ToolTip="Refresh sources">
+                      <Path Data="{StaticResource IconRefresh}" Stroke="{StaticResource BrushTextPrimary}" StrokeThickness="1.3" Width="15" Height="15" />
                     </Button>
                   </Grid>
-                </StackPanel>
-              </Grid>
 
-              <CheckBox Content="Require host approval for new viewers"
-                        IsChecked="{Binding RequireApproval}"
-                        Foreground="{StaticResource BrushTextMuted}"
-                        FontSize="11" Margin="0,0,0,14" />
+                  <CheckBox Content="Client-Area Crop (Hide Titlebar)" IsChecked="{Binding ClientAreaCrop}" Margin="0,0,0,6" />
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="38" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Top Crop:" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <Slider Grid.Column="1" Minimum="0" Maximum="160" Value="{Binding TopCropPixels}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding TopCropPixels, StringFormat={}{0}px}" FontFamily="{StaticResource FontMono}" FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
 
-              <Rectangle Height="1" Fill="{StaticResource BrushHairlineBorder}" Margin="0,0,0,14" />
+                  <TextBlock Text="QUALITY &amp; ENCODER" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                  <UniformGrid Columns="4" Margin="0,0,0,6">
+                    <RadioButton Content="720p30" GroupName="Preset" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsPreset720p30}" />
+                    <RadioButton Content="1080p30" GroupName="Preset" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsPreset1080p30}" />
+                    <RadioButton Content="720p60" GroupName="Preset" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsPreset720p60}" />
+                    <RadioButton Content="540p" GroupName="Preset" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsPreset540p24}" Margin="0" />
+                  </UniformGrid>
+                  <ComboBox Style="{StaticResource StudioComboBox}" ItemsSource="{Binding EncoderOptions}"
+                            SelectedItem="{Binding EncoderPreference}" Margin="0,0,0,10" />
 
-              <!-- Section 4: ACTIVE VIEWERS -->
-              <TextBlock Text="ACTIVE VIEWERS" Style="{StaticResource SectionLabel}" />
-              <ItemsControl ItemsSource="{Binding Viewers}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Border Background="{StaticResource BrushBaseCanvas}"
+                  <TextBlock Text="AUDIO (OPUS 48kHz STEREO)" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                  <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox Grid.Column="0" Style="{StaticResource StudioComboBox}"
+                              ItemsSource="{Binding AudioDevices}"
+                              SelectedItem="{Binding SelectedAudioDevice}"
+                              DisplayMemberPath="Name" />
+                    <Button Grid.Column="1" Margin="6,0,0,0" Style="{StaticResource StudioButton}"
+                            Click="OnToggleAudioMuteClick" Padding="8,4">
+                      <TextBlock Text="{Binding AudioMuteLabel}" FontFamily="{StaticResource FontMono}" FontSize="10" />
+                    </Button>
+                  </Grid>
+                  <CheckBox Content="Stream PC Audio (WASAPI Loopback)" IsChecked="{Binding AudioEnabled}" Margin="0,0,0,10" />
+
+                  <Button Click="OnBroadcastClick" Content="{Binding BroadcastButtonText}" Margin="0,0,0,12">
+                    <Button.Style>
+                      <Style TargetType="Button" BasedOn="{StaticResource PrimaryBroadcastButton}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsBroadcasting}" Value="True">
+                            <Setter Property="Background" Value="{StaticResource BrushStatusStop}" />
+                            <Setter Property="BorderBrush" Value="{StaticResource BrushStatusStop}" />
+                            <Setter Property="Foreground" Value="#FFFFFF" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Button.Style>
+                  </Button>
+
+                  <Rectangle Height="1" Fill="{StaticResource BrushHairlineBorder}" Margin="0,0,0,10" />
+
+                  <TextBlock Text="MOBILE CONNECT" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="102" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="{StaticResource BrushViewportMatte}"
                             BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1"
-                            CornerRadius="4" Padding="8,6" Margin="0,0,0,6">
+                            CornerRadius="4" Padding="4" Width="98" Height="98">
+                      <Image Source="{Binding QrImage}" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Text="ROOM PIN" FontSize="10" Foreground="{StaticResource BrushTextMuted}" />
+                      <TextBlock Text="{Binding FormattedPin}" FontFamily="{StaticResource FontMono}" FontSize="22" FontWeight="Bold" Margin="0,1,0,8" />
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*" />
-                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="6" />
+                          <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                          <TextBlock Text="{Binding DeviceLabel}" FontSize="11.5" FontWeight="SemiBold" />
-                          <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <TextBlock Text="{Binding BrowserSummary}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" />
-                            <TextBlock Text=" · " FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" />
-                            <TextBlock Text="{Binding PathLabel}" FontFamily="{StaticResource FontMono}"
-                                       FontSize="10" Foreground="{StaticResource BrushStatusLive}" />
-                          </StackPanel>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                          <Button Content="ALLOW" Style="{StaticResource StudioButton}"
-                                  Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}"
-                                  Padding="6,3" FontSize="10" Margin="0,0,4,0"
-                                  Click="OnApproveViewerClick" Tag="{Binding}" />
-                          <Button Content="KICK" Style="{StaticResource StudioButton}"
-                                  BorderBrush="{StaticResource BrushStatusStop}"
-                                  Foreground="{StaticResource BrushStatusStop}"
-                                  Padding="6,3" FontSize="10"
-                                  Click="OnKickViewerClick" Tag="{Binding}" />
-                        </StackPanel>
+                        <Button Grid.Column="0" Style="{StaticResource StudioButton}" Click="OnCopyLinkClick" Padding="6,4">
+                          <TextBlock Text="COPY" FontSize="10" FontFamily="{StaticResource FontMono}" />
+                        </Button>
+                        <Button Grid.Column="2" Style="{StaticResource StudioButton}" Click="OnRotatePinClick" Padding="6,4">
+                          <TextBlock Text="ROTATE" FontSize="10" FontFamily="{StaticResource FontMono}" />
+                        </Button>
                       </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+                    </StackPanel>
+                  </Grid>
 
-              <!-- Collapsible Settings Drawer (Cloud Azure vs Local LAN) -->
-              <Border Margin="0,10,0,0" Padding="10" CornerRadius="4"
-                      Background="{StaticResource BrushBaseCanvas}"
-                      BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1"
-                      Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}">
-                <StackPanel>
-                  <TextBlock Text="SERVER MODE" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
-                  <UniformGrid Columns="2" Margin="0,0,0,10">
-                    <RadioButton Content="Cloud (Azure)" GroupName="Mode" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsCloudMode}" />
-                    <RadioButton Content="Local LAN" GroupName="Mode" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsLanMode}" Margin="0" />
-                  </UniformGrid>
-                  <TextBlock Text="CLOUD / SIGNALING URL" FontSize="10" Foreground="{StaticResource BrushTextMuted}" Margin="0,0,0,4" />
-                  <TextBox Style="{StaticResource StudioTextBox}" Text="{Binding ServerBaseUrl, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
-                  <TextBlock Text="LAN URL" FontSize="10" Foreground="{StaticResource BrushTextMuted}" Margin="0,0,0,4" />
-                  <TextBox Style="{StaticResource StudioTextBox}" Text="{Binding LanBaseUrl, UpdateSourceTrigger=PropertyChanged}" />
+                  <CheckBox Content="Require host approval for new viewers" IsChecked="{Binding RequireApproval}" Margin="0,0,0,10" />
+
+                  <Rectangle Height="1" Fill="{StaticResource BrushHairlineBorder}" Margin="0,0,0,10" />
+
+                  <TextBlock Text="ACTIVE VIEWERS" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                  <ItemsControl ItemsSource="{Binding Viewers}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{StaticResource BrushBaseCanvas}" BorderBrush="{StaticResource BrushHairlineBorder}"
+                                BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,0,0,6">
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                              <TextBlock Text="{Binding DeviceLabel, Mode=OneWay}" FontSize="11.5" FontWeight="SemiBold" />
+                              <TextBlock FontSize="10" Foreground="{StaticResource BrushTextMuted}">
+                                <Run Text="{Binding BrowserSummary, Mode=OneWay}" />
+                                <Run Text=" · " />
+                                <Run Text="{Binding PathLabel, Mode=OneWay}" Foreground="{StaticResource BrushStatusLive}" />
+                              </TextBlock>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                              <Button Content="ALLOW" Style="{StaticResource StudioButton}"
+                                      Visibility="{Binding IsPending, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                                      Padding="6,3" FontSize="10" Margin="0,0,4,0" Click="OnApproveViewerClick" Tag="{Binding}" />
+                              <Button Content="KICK" Style="{StaticResource StudioButton}"
+                                      BorderBrush="{StaticResource BrushStatusStop}" Foreground="{StaticResource BrushStatusStop}"
+                                      Padding="6,3" FontSize="10" Click="OnKickViewerClick" Tag="{Binding}" />
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
-              </Border>
-            </StackPanel>
-          </ScrollViewer>
+              </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== TAB 2: PRIVACY ===== -->
+            <TabItem Header="PRIVACY">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="13">
+                  <TextBlock Text="EXCLUSION ENGINE" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                  <CheckBox Content="Hide SlateCast window from capture" IsChecked="{Binding HideSlateCastSelf}" Margin="0,0,0,8" />
+                  <CheckBox Content="Mask Windows taskbar &amp; notifications" IsChecked="{Binding MaskTaskbar}" Margin="0,0,0,8" />
+                  <CheckBox Content="Auto-curtain on sensitive focus/title" IsChecked="{Binding AutoCurtainEnabled}" Margin="0,0,0,8" />
+                  <CheckBox Content="Mute stream audio when curtain active" IsChecked="{Binding MuteAudioOnCurtain}" Margin="0,0,0,10" />
+
+                  <Button Style="{StaticResource StudioButton}" Click="OnToggleCurtainClick" Margin="0,0,0,14" Height="32">
+                    <TextBlock Text="{Binding CurtainButtonLabel}" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushAccentAmber}" />
+                  </Button>
+
+                  <Rectangle Height="1" Fill="{StaticResource BrushHairlineBorder}" Margin="0,0,0,12" />
+
+                  <TextBlock Text="BLACKLISTED APPS (MONITOR MODE)" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Style="{StaticResource StudioTextBox}" Text="{Binding NewExcludedProcess, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button Grid.Column="1" Margin="6,0,0,0" Style="{StaticResource StudioButton}" Click="OnAddExcludedProcessClick" Padding="10,4">
+                      <TextBlock Text="ADD" FontFamily="{StaticResource FontMono}" FontSize="10" />
+                    </Button>
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding ExcludedProcesses}" Margin="0,0,0,14">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{StaticResource BrushBaseCanvas}" BorderBrush="{StaticResource BrushHairlineBorder}"
+                                BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,4">
+                          <Grid>
+                            <TextBlock Text="{Binding}" FontFamily="{StaticResource FontMono}" FontSize="11" VerticalAlignment="Center" />
+                            <Button HorizontalAlignment="Right" Style="{StaticResource StudioButton}" Padding="6,1" FontSize="9.5"
+                                    Content="REMOVE" Click="OnRemoveExcludedProcessClick" Tag="{Binding}" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <TextBlock Text="AUTO-CURTAIN TITLE KEYWORDS" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Style="{StaticResource StudioTextBox}" Text="{Binding NewAutoCurtainKeyword, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button Grid.Column="1" Margin="6,0,0,0" Style="{StaticResource StudioButton}" Click="OnAddKeywordClick" Padding="10,4">
+                      <TextBlock Text="ADD" FontFamily="{StaticResource FontMono}" FontSize="10" />
+                    </Button>
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding AutoCurtainKeywords}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{StaticResource BrushBaseCanvas}" BorderBrush="{StaticResource BrushHairlineBorder}"
+                                BorderThickness="1" CornerRadius="3" Padding="8,4" Margin="0,0,0,4">
+                          <Grid>
+                            <TextBlock Text="{Binding}" FontFamily="{StaticResource FontMono}" FontSize="11" VerticalAlignment="Center" />
+                            <Button HorizontalAlignment="Right" Style="{StaticResource StudioButton}" Padding="6,1" FontSize="9.5"
+                                    Content="REMOVE" Click="OnRemoveKeywordClick" Tag="{Binding}" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== TAB 3: TV / LAN ===== -->
+            <TabItem Header="TV/LAN">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="13">
+                  <TextBlock Text="LOCAL WI-FI DIRECT SERVER" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                  <UniformGrid Columns="2" Margin="0,0,0,10">
+                    <RadioButton Content="AZURE CLOUD" GroupName="ModeLan" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsCloudMode}" />
+                    <RadioButton Content="LOCAL LAN" GroupName="ModeLan" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsLanMode}" Margin="0" />
+                  </UniformGrid>
+
+                  <Border Background="{StaticResource BrushBaseCanvas}" BorderBrush="{StaticResource BrushHairlineBorder}"
+                          BorderThickness="1" CornerRadius="4" Padding="10" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="EMBEDDED KESTREL STATUS" FontSize="9.5" Foreground="{StaticResource BrushTextMuted}" />
+                      <TextBlock Text="{Binding LanServerStatus}" FontFamily="{StaticResource FontMono}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmber}" Margin="0,2,0,8" />
+                      <TextBlock Text="WINDOWS FIREWALL (PORT 5088)" FontSize="9.5" Foreground="{StaticResource BrushTextMuted}" />
+                      <TextBlock Text="{Binding FirewallStatus}" FontFamily="{StaticResource FontMono}" FontSize="10.5" Margin="0,2,0,0" />
+                    </StackPanel>
+                  </Border>
+
+                  <TextBlock Text="LAN NETWORK ADAPTER" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox Grid.Column="0" Style="{StaticResource StudioComboBox}"
+                              ItemsSource="{Binding LanAdapters}"
+                              SelectedItem="{Binding SelectedAdapter}"
+                              DisplayMemberPath="DisplayLabel" />
+                    <Button Grid.Column="1" Margin="6,0,0,0" Width="30" Height="30" Padding="0"
+                            Style="{StaticResource StudioButton}" Click="OnRefreshAdaptersClick" ToolTip="Refresh adapters">
+                      <Path Data="{StaticResource IconRefresh}" Stroke="{StaticResource BrushTextPrimary}" StrokeThickness="1.3" Width="15" Height="15" />
+                    </Button>
+                  </Grid>
+
+                  <TextBlock Text="LAN URL &amp; PAIRING QR" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                  <Border Background="{StaticResource BrushBaseCanvas}" BorderBrush="{StaticResource BrushHairlineBorder}"
+                          BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding LanPairingUrl}" FontFamily="{StaticResource FontMono}" FontSize="10.5" TextWrapping="Wrap" />
+                  </Border>
+                  <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="108" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Background="{StaticResource BrushViewportMatte}" BorderBrush="{StaticResource BrushHairlineBorder}"
+                            BorderThickness="1" CornerRadius="4" Padding="4" Width="102" Height="102">
+                      <Image Source="{Binding LanQrImage}" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                      <Button Style="{StaticResource StudioButton}" Click="OnCopyLanLinkClick" Margin="0,0,0,6">
+                        <TextBlock Text="COPY LAN LINK" FontFamily="{StaticResource FontMono}" FontSize="10" />
+                      </Button>
+                      <Button Style="{StaticResource StudioButton}" Click="OnRecheckFirewallClick">
+                        <TextBlock Text="CHECK FIREWALL" FontFamily="{StaticResource FontMono}" FontSize="10" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+
+                  <Border Background="{StaticResource BrushBaseCanvas}" BorderBrush="{StaticResource BrushHairlineBorder}"
+                          BorderThickness="1" CornerRadius="4" Padding="10">
+                    <TextBlock Text="Part 2 Preview: Local HLS (/tv) &amp; 4-char Smart TV / PS4 Pairing Code will be enabled here after Part 1 passes live testing."
+                               FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" TextWrapping="Wrap" />
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== TAB 4: SETTINGS ===== -->
+            <TabItem Header="SETTINGS">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="13">
+                  <TextBlock Text="AZURE SIGNALING ENDPOINT" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                  <TextBox Style="{StaticResource StudioTextBox}" Text="{Binding AzureServerUrl, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6" />
+                  <Button Style="{StaticResource StudioButton}" Click="OnResetAzureUrlClick" Margin="0,0,0,14">
+                    <TextBlock Text="RESET TO DEFAULT AZURE URL" FontFamily="{StaticResource FontMono}" FontSize="10" />
+                  </Button>
+
+                  <TextBlock Text="DEFAULT SERVER MODE" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                  <UniformGrid Columns="2" Margin="0,0,0,14">
+                    <RadioButton Content="AZURE" GroupName="ModeSet" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsCloudMode}" />
+                    <RadioButton Content="LAN" GroupName="ModeSet" Style="{StaticResource PresetSegmentRadio}" IsChecked="{Binding IsLanMode}" Margin="0" />
+                  </UniformGrid>
+
+                  <TextBlock Text="DESKTOP &amp; BEHAVIOR" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                  <CheckBox Content="Minimize to System Tray" IsChecked="{Binding MinimizeToTray}" Margin="0,0,0,8" />
+                  <CheckBox Content="Pause Local Preview (save CPU)" IsChecked="{Binding IsPreviewPaused}" Margin="0,0,0,8" />
+                  <CheckBox Content="Auto-approve Local LAN viewers" IsChecked="{Binding AutoApproveLanViewers}" Margin="0,0,0,14" />
+
+                  <Rectangle Height="1" Fill="{StaticResource BrushHairlineBorder}" Margin="0,0,0,12" />
+
+                  <TextBlock Text="TOKEN LAB OCR (DECOUPLED)" Style="{StaticResource SectionLabel}" Margin="0,0,0,4" />
+                  <TextBlock Text="{Binding OcrStatusText}" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" Margin="0,0,0,10" />
+                  <Button Style="{StaticResource StudioButton}" IsEnabled="{Binding IsOcrAvailable}" Click="OnGrabOcrClick" ToolTip="{Binding OcrTooltip}">
+                    <TextBlock Text="Grab Frame OCR" FontSize="10.5" />
+                  </Button>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
         </Border>
       </Grid>
 
@@ -360,7 +533,6 @@
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
 
@@ -383,20 +555,8 @@
           <TextBlock Grid.Column="1" Text="{Binding ActiveEndpointUrl}" FontFamily="{StaticResource FontMono}"
                      FontSize="10" Foreground="{StaticResource BrushTextMuted}" Margin="12,0,0,0" VerticalAlignment="Center" />
 
-          <!-- Subtle optional Token Lab OCR button (greyed out if TOKENLAB_API_KEY.env is absent) -->
-          <Button Grid.Column="2" Style="{StaticResource StudioButton}"
-                  Height="20" Padding="8,0" Margin="0,0,8,0" FontSize="10"
-                  IsEnabled="{Binding IsOcrAvailable}"
-                  ToolTip="{Binding OcrTooltip}"
-                  Click="OnGrabOcrClick">
-            <TextBlock Text="Grab Frame OCR" FontSize="10" />
-          </Button>
-
-          <Button Grid.Column="3" Style="{StaticResource StudioButton}"
-                  Height="20" Padding="8,0" FontSize="10"
-                  Click="OnToggleSettingsClick">
-            <TextBlock Text="Settings" FontSize="10" />
-          </Button>
+          <TextBlock Grid.Column="2" Text="Ctrl+Shift+P: Privacy Curtain" FontFamily="{StaticResource FontMono}"
+                     FontSize="10" Foreground="{StaticResource BrushTextMuted}" VerticalAlignment="Center" />
         </Grid>
       </Border>
     </Grid>
