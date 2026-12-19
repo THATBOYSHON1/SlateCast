@@ -6,8 +6,8 @@ export interface SignalHandlers {
   onRejected?: (reason: string) => void;
   onKicked?: (reason: string) => void;
   onHostDisconnected?: (reason: string) => void;
-  onOffer?: (fromConnId: string, payload: { sdp: string; type: string }) => void;
-  onIceCandidate?: (fromConnId: string, payload: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null }) => void;
+  onOffer?: (fromConnId: string, payload: Record<string, unknown>) => void;
+  onIceCandidate?: (fromConnId: string, payload: Record<string, unknown>) => void;
   onPinRotated?: (newPin: string) => void;
   onRemotePermissionChanged?: (allowed: boolean) => void;
   onLog?: (msg: string) => void;
@@ -55,11 +55,11 @@ export class SignalingClient {
       this.handlers.onHostDisconnected?.(reason);
     });
 
-    this.connection.on('ReceiveOffer', (fromConnId: string, payload: { sdp: string; type: string }) => {
+    this.connection.on('ReceiveOffer', (fromConnId: string, payload: Record<string, unknown>) => {
       this.handlers.onOffer?.(fromConnId, payload);
     });
 
-    this.connection.on('ReceiveIceCandidate', (fromConnId: string, payload: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null }) => {
+    this.connection.on('ReceiveIceCandidate', (fromConnId: string, payload: Record<string, unknown>) => {
       this.handlers.onIceCandidate?.(fromConnId, payload);
     });
 

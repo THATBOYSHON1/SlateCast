@@ -21,7 +21,12 @@ import {
 } from 'lucide-react-native';
 import { Colors, MonoFont } from '../src/theme';
 import { SignalingClient } from '../src/services/signalingClient';
-import { fetchIceConfig, NativeWebRtcViewer } from '../src/services/webrtcService';
+import {
+  fetchIceConfig,
+  loadLastBreadcrumb,
+  NativeWebRtcViewer,
+  recordBreadcrumb,
+} from '../src/services/webrtcService';
 import { loadSensitivity } from '../src/services/hostStorage';
 import { CouchRemotePanel } from '../src/components/CouchRemotePanel';
 import type { RemoteCommandDto, StreamStats } from '../src/types';
@@ -76,6 +81,11 @@ export default function ViewerScreen() {
 
     const boot = async () => {
       try {
+        const prevStep = await loadLastBreadcrumb();
+        if (prevStep && !cancelled) {
+          appendLog(`PREV_SESSION_LAST_STEP: ${prevStep}`);
+        }
+
         const iceServers = await fetchIceConfig(serverUrl, pin);
         appendLog(`ICE servers loaded (${iceServers.length}).`);
 
@@ -87,7 +97,12 @@ export default function ViewerScreen() {
           onHostDisconnected: () => { if (!cancelled) { setStatus('HOST ENDED BROADCAST'); setStreamUrl(''); } },
           onRemotePermissionChanged: (allowed) => { if (!cancelled) setRemoteAllowed(allowed); },
           onOffer: async (fromConnId, payload) => {
-            await webrtcRef.current?.handleOffer(pin, fromConnId, payload.sdp, iceServers);
+            try {
+              await webrtcRef.current?.handleOffer(pin, fromConnId, payload, iceServers);
+            } catch (err: any) {
+              appendLog(`Offer error: ${err?.message || String(err)}`);
+              if (!cancelled) setStatus('SDP ERROR');
+            }
           },
           onIceCandidate: async (_fromConnId, payload) => {
             await webrtcRef.current?.handleIceCandidate(payload);
@@ -96,7 +111,13 @@ export default function ViewerScreen() {
 
         const rtc = new NativeWebRtcViewer(
           sig,
-          (url) => { if (!cancelled) { setStreamUrl(url); setStatus('LIVE'); } },
+          (url) => {
+            if (!cancelled && typeof url === 'string' && url.trim().length > 0) {
+              recordBreadcrumb('MOUNT_RTCVIEW', url.slice(0, 24));
+              setStreamUrl(url);
+              setStatus('LIVE');
+            }
+          },
           (st) => { if (!cancelled) setStats(st); },
           (state) => { if (!cancelled && state === 'failed') setStatus('ICE FAILED'); },
           appendLog
@@ -150,7 +171,7 @@ export default function ViewerScreen() {
   return (
     <View style={styles.root}>
       <TouchableOpacity activeOpacity={1} style={styles.stage} onPress={bumpHud}>
-        {streamUrl ? (
+        {typeof streamUrl === 'string' && streamUrl.trim().length > 0 ? (
           <RTCView
             streamURL={streamUrl}
             style={styles.video}

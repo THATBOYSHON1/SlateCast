@@ -23,6 +23,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSBonjourServices: ['_slatecast._tcp'],
       NSCameraUsageDescription:
         'SlateCast uses the camera solely to scan the 6-digit pairing QR code shown on your PC.',
+      NSMicrophoneUsageDescription:
+        'SlateCast uses microphone access permission only if required for WebRTC audio routing.',
       NSAppTransportSecurity: {
         NSAllowsLocalNetworking: true,
       },
