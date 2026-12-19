@@ -1,4 +1,8 @@
-const { withAndroidManifest, withDangerousMod } = require('@expo/config-plugins');
+const {
+  withAndroidManifest,
+  withAppDelegate,
+  withDangerousMod,
+} = require('@expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
@@ -19,6 +23,17 @@ const NETWORK_SECURITY_XML = `<?xml version="1.0" encoding="utf-8"?>
  * and attaches network_security_config.xml allowing cleartext only for local LAN endpoints.
  */
 function withAndroidNetworkConfig(config) {
+  config = withAppDelegate(config, (cfg) => {
+    const obsoleteOverride = 'override func sourceURL(for bridge: RCTBridge) -> URL? {';
+    if (cfg.modResults.contents.includes(obsoleteOverride)) {
+      cfg.modResults.contents = cfg.modResults.contents.replace(
+        obsoleteOverride,
+        'func sourceURL(for bridge: RCTBridge) -> URL? {'
+      );
+    }
+    return cfg;
+  });
+
   config = withAndroidManifest(config, (cfg) => {
     const app = cfg.modResults.manifest.application?.[0];
     if (app) {
