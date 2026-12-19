@@ -80,13 +80,20 @@
     <div id="waitingOverlay" class="waiting-overlay hidden">
       <span class="dot pending"></span>
       <span id="waitingText">NEGOTIATING MEDIA...</span>
-      <button id="tapToPlayBtn" type="button" class="btn btn-primary hidden" style="margin-top:8px;">Tap to Play Stream</button>
+      <button id="tapToPlayBtn" type="button" class="tap-play-overlay hidden">
+        <span class="tap-play-icon">
+          <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true">
+            <path d="M4.5 2.5L13 8L4.5 13.5V2.5Z" />
+          </svg>
+        </span>
+        <span>Tap to Play &amp; Unmute</span>
+      </button>
     </div>
 
     <!-- Clean non-intrusive audio unmute prompt for iOS Safari -->
     <button id="audioUnmuteBanner" type="button" class="audio-unmute-banner hidden">
       <span class="dot live"></span>
-      <span>AUDIO LIVE — TAP TO UNMUTE</span>
+      <span>Tap to Unmute</span>
     </button>
 
     <div id="hudTop" class="hud hud-top">

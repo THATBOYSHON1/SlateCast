@@ -374,8 +374,28 @@ function setupControls() {
 
   el.disconnectBtn.addEventListener('click', () => disconnectSession('DISCONNECTED'));
 
-  el.tapToPlayBtn.addEventListener('click', () => {
-    viewer?.tryPlayVideo('user-tap');
+  el.tapToPlayBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    // Inside user tap gesture: try unmuted play first, fall back to muted play if Safari blocks unmuted
+    el.remoteVideo.muted = false;
+    const p = el.remoteVideo.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setAudioMuted(false);
+        el.tapToPlayBtn.classList.add('hidden');
+        el.waitingOverlay.classList.add('hidden');
+      }).catch(() => {
+        el.remoteVideo.muted = true;
+        el.remoteVideo.play().catch(() => {});
+        setAudioMuted(true);
+        el.tapToPlayBtn.classList.add('hidden');
+        el.waitingOverlay.classList.add('hidden');
+        el.audioUnmuteBanner?.classList.remove('hidden');
+      });
+    } else {
+      el.tapToPlayBtn.classList.add('hidden');
+      el.waitingOverlay.classList.add('hidden');
+    }
     revealHud();
   });
 

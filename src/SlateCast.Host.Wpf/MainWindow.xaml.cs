@@ -179,4 +179,86 @@ public partial class MainWindow : Window
     private async void OnKillRemoteClick(object sender, RoutedEventArgs e) => await _vm.KillAllRemoteControlAsync();
 
     private void OnPairTvCodeClick(object sender, RoutedEventArgs e) => _vm.PairTvCode();
+
+    // ---- Interactive Crop Box & Tuck Behind Handlers ----
+    private bool _isDraggingCrop;
+    private System.Windows.Point _cropDragStart;
+
+    private void OnToggleCropModeClick(object sender, RoutedEventArgs e)
+    {
+        _vm.IsCropMode = !_vm.IsCropMode;
+        UpdateCropOverlayVisual();
+    }
+
+    private void OnYouTubeFitCropClick(object sender, RoutedEventArgs e)
+    {
+        _vm.ApplyYouTubeFitCrop();
+        UpdateCropOverlayVisual();
+    }
+
+    private void OnResetCropClick(object sender, RoutedEventArgs e)
+    {
+        _vm.ResetCropFull();
+        UpdateCropOverlayVisual();
+    }
+
+    private void OnTuckBehindClick(object sender, RoutedEventArgs e) => _vm.TuckWindowBehind();
+
+    private void OnPreviewStageSizeChanged(object sender, SizeChangedEventArgs e) => UpdateCropOverlayVisual();
+
+    private void OnCropCanvasMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_vm.IsCropMode || CropCanvas.ActualWidth <= 0 || CropCanvas.ActualHeight <= 0) return;
+        _isDraggingCrop = true;
+        _cropDragStart = e.GetPosition(CropCanvas);
+        CropCanvas.CaptureMouse();
+    }
+
+    private void OnCropCanvasMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_isDraggingCrop || CropCanvas.ActualWidth <= 0 || CropCanvas.ActualHeight <= 0) return;
+        var cur = e.GetPosition(CropCanvas);
+        var x = Math.Clamp(Math.Min(_cropDragStart.X, cur.X), 0, CropCanvas.ActualWidth);
+        var y = Math.Clamp(Math.Min(_cropDragStart.Y, cur.Y), 0, CropCanvas.ActualHeight);
+        var w = Math.Max(20, Math.Min(Math.Abs(cur.X - _cropDragStart.X), CropCanvas.ActualWidth - x));
+        var h = Math.Max(20, Math.Min(Math.Abs(cur.Y - _cropDragStart.Y), CropCanvas.ActualHeight - y));
+
+        if (_vm.CropAspectLock16x9)
+        {
+            h = Math.Min(w * 9.0 / 16.0, CropCanvas.ActualHeight - y);
+            w = Math.Min(h * 16.0 / 9.0, CropCanvas.ActualWidth - x);
+        }
+
+        _vm.CropX = x / CropCanvas.ActualWidth;
+        _vm.CropY = y / CropCanvas.ActualHeight;
+        _vm.CropW = w / CropCanvas.ActualWidth;
+        _vm.CropH = h / CropCanvas.ActualHeight;
+        UpdateCropOverlayVisual();
+    }
+
+    private void OnCropCanvasMouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_isDraggingCrop) return;
+        _isDraggingCrop = false;
+        CropCanvas.ReleaseMouseCapture();
+        _vm.CommitCropRect();
+    }
+
+    private void UpdateCropOverlayVisual()
+    {
+        if (CropCanvas is null || CropSelectionRect is null) return;
+        var cw = CropCanvas.ActualWidth;
+        var ch = CropCanvas.ActualHeight;
+        if (cw <= 0 || ch <= 0) return;
+
+        var left = _vm.CropX * cw;
+        var top = _vm.CropY * ch;
+        var width = Math.Max(4, _vm.CropW * cw);
+        var height = Math.Max(4, _vm.CropH * ch);
+
+        System.Windows.Controls.Canvas.SetLeft(CropSelectionRect, left);
+        System.Windows.Controls.Canvas.SetTop(CropSelectionRect, top);
+        CropSelectionRect.Width = width;
+        CropSelectionRect.Height = height;
+    }
 }

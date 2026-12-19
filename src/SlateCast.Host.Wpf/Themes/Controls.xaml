@@ -6,7 +6,7 @@
     <Setter Property="FontFamily" Value="{StaticResource FontUi}" />
   </Style>
 
-  <!-- Flat Matte Button -->
+  <!-- Flat Matte Studio Button (Soft border, clean hover surface) -->
   <Style x:Key="StudioButton" TargetType="Button">
     <Setter Property="Background" Value="{StaticResource BrushElevatedChrome}" />
     <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
@@ -23,16 +23,19 @@
                   Background="{TemplateBinding Background}"
                   BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}"
-                  CornerRadius="4"
+                  CornerRadius="6"
                   Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource BrushTextMuted}" />
+              <Setter TargetName="Root" Property="Background" Value="{StaticResource BrushElevatedHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Root" Property="Opacity" Value="0.86" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-              <Setter TargetName="Root" Property="Opacity" Value="0.42" />
+              <Setter TargetName="Root" Property="Opacity" Value="0.40" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

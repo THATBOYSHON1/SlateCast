@@ -101,49 +101,105 @@
           </Grid.RowDefinitions>
 
           <Grid Grid.Row="0" Margin="12">
-            <Border BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1" Background="{StaticResource BrushViewportMatte}">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Slim Studio Preview Toolbar -->
+            <Border Grid.Row="0" Background="{StaticResource BrushPanelSurface}"
+                    BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1"
+                    CornerRadius="7" Padding="8,5" Margin="0,0,0,8">
               <Grid>
-                <Image Source="{Binding PreviewBitmap}" Stretch="Uniform"
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Border Background="{StaticResource BrushElevatedChrome}" CornerRadius="4" Padding="7,2" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding SourceBadgeText, Mode=OneWay}" FontFamily="{StaticResource FontMono}"
+                               FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmber}" />
+                  </Border>
+                  <Button Style="{StaticResource StudioButton}" Click="OnToggleCropModeClick" Padding="8,3" Margin="0,0,5,0" Content="Crop" FontSize="11" />
+                  <CheckBox Content="16:9" IsChecked="{Binding CropAspectLock16x9, Mode=TwoWay}" Margin="2,0,8,0" FontSize="10.5"
+                            Visibility="{Binding IsCropMode, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                  <Button Style="{StaticResource StudioButton}" Click="OnYouTubeFitCropClick" Padding="8,3" Margin="0,0,5,0" Content="YouTube Fit" FontSize="11" />
+                  <Button Style="{StaticResource StudioButton}" Click="OnResetCropClick" Padding="8,3" Margin="0,0,5,0" Content="Reset Full" FontSize="11"
+                          Visibility="{Binding IsCropped, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                  <Button Style="{StaticResource StudioButton}" Click="OnTuckBehindClick" Padding="8,3" Margin="0,0,5,0"
+                          Content="Tuck Behind" FontSize="11"
+                          Visibility="{Binding IsWindowSourceSelected, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                  <Button Style="{StaticResource StudioButton}" Click="OnToggleCurtainClick" Padding="8,3" Margin="0,0,5,0" Content="Curtain" FontSize="11" />
+                  <Button Style="{StaticResource StudioButton}" Click="OnTogglePreviewPauseClick" Padding="8,3" Content="{Binding PreviewToggleLabel, Mode=OneWay}" FontSize="11" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- Video Viewport + Interactive Crop Overlay -->
+            <Border Grid.Row="1" BorderBrush="{StaticResource BrushHairlineBorder}" BorderThickness="1"
+                    CornerRadius="8" Background="{StaticResource BrushViewportMatte}" ClipToBounds="True">
+              <Grid x:Name="PreviewStage" SizeChanged="OnPreviewStageSizeChanged">
+                <Image x:Name="PreviewImage" Source="{Binding PreviewBitmap, Mode=OneWay}" Stretch="Uniform"
                        RenderOptions.BitmapScalingMode="HighQuality" />
 
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <!-- Interactive Crop Box Overlay -->
+                <Canvas x:Name="CropCanvas"
+                        Background="Transparent"
+                        Visibility="{Binding IsCropMode, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                        MouseLeftButtonDown="OnCropCanvasMouseDown"
+                        MouseMove="OnCropCanvasMouseMove"
+                        MouseLeftButtonUp="OnCropCanvasMouseUp">
+                  <Rectangle x:Name="CropSelectionRect"
+                             Stroke="{StaticResource BrushAccentAmber}"
+                             StrokeThickness="2"
+                             Fill="#22E59A38"
+                             RadiusX="2" RadiusY="2" />
+                </Canvas>
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
                   <StackPanel.Style>
                     <Style TargetType="StackPanel">
                       <Setter Property="Visibility" Value="Collapsed" />
                       <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsBroadcasting}" Value="False">
+                        <DataTrigger Binding="{Binding IsBroadcasting, Mode=OneWay}" Value="False">
                           <Setter Property="Visibility" Value="Visible" />
                         </DataTrigger>
                       </Style.Triggers>
                     </Style>
                   </StackPanel.Style>
-                  <TextBlock Text="MONITOR STANDBY" FontFamily="{StaticResource FontMono}"
-                             FontSize="12" Foreground="{StaticResource BrushTextMuted}" HorizontalAlignment="Center" />
-                  <TextBlock Text="Select source and press Start Broadcast" Margin="0,5,0,0"
+                  <TextBlock Text="Monitor standby" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource BrushTextMuted}" HorizontalAlignment="Center" />
+                  <TextBlock Text="Select a source and click Start Broadcast" Margin="0,4,0,0"
                              FontSize="11" Foreground="#5E718B" HorizontalAlignment="Center" />
                 </StackPanel>
 
-                <!-- Curtain Active Overlay Badge -->
-                <Border HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Padding="16,10" CornerRadius="4"
-                        Background="#E610151C" BorderBrush="{StaticResource BrushAccentAmber}" BorderThickness="1"
-                        Visibility="{Binding IsCurtainEffective, Converter={StaticResource BoolToVis}}">
-                  <StackPanel>
-                    <TextBlock Text="STREAM PAUSED — PRIVACY CURTAIN" FontFamily="{StaticResource FontMono}"
-                               FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmber}" HorizontalAlignment="Center" />
-                    <TextBlock Text="Press Ctrl+Shift+P to resume" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" HorizontalAlignment="Center" Margin="0,3,0,0" />
+                <!-- Minimized Window Amber Warning Pill -->
+                <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0"
+                        Padding="12,6" CornerRadius="6"
+                        Background="#E6131A26" BorderBrush="{StaticResource BrushAccentAmber}" BorderThickness="1"
+                        Visibility="{Binding IsTargetMinimizedWarning, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Window minimized — Windows paused rendering." FontSize="11"
+                               Foreground="{StaticResource BrushAccentAmber}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <Button Style="{StaticResource StudioButton}" Click="OnTuckBehindClick" Padding="8,2" Content="Restore &amp; Tuck" FontSize="10.5" />
                   </StackPanel>
                 </Border>
 
-                <!-- Top-Right Preview Controls -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10">
-                  <Button Style="{StaticResource StudioButton}" Click="OnToggleCurtainClick" Padding="8,4" Margin="0,0,6,0">
-                    <TextBlock Text="CURTAIN" FontSize="10" FontFamily="{StaticResource FontMono}" />
-                  </Button>
-                  <Button Style="{StaticResource StudioButton}" Click="OnTogglePreviewPauseClick" Padding="8,4">
-                    <TextBlock Text="{Binding PreviewToggleLabel}" FontSize="10" FontFamily="{StaticResource FontMono}" />
-                  </Button>
-                </StackPanel>
+                <!-- Curtain Active Overlay Badge -->
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Padding="16,10" CornerRadius="7"
+                        Background="#E60B0F17" BorderBrush="{StaticResource BrushAccentAmber}" BorderThickness="1"
+                        Visibility="{Binding IsCurtainEffective, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                  <StackPanel>
+                    <TextBlock Text="Stream paused — Privacy curtain active" FontSize="12"
+                               FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmber}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Press Ctrl+Shift+P to resume" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" HorizontalAlignment="Center" Margin="0,3,0,0" />
+                  </StackPanel>
+                </Border>
               </Grid>
             </Border>
           </Grid>

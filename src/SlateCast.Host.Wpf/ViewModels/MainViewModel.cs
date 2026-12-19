@@ -62,7 +62,9 @@ public sealed class ViewerRowItem : INotifyPropertyChanged
 
 public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 {
-    private readonly DxgiCaptureService _capture = new();
+    private readonly DxgiCaptureService _dxgiCapture = new();
+    private readonly WgcCaptureService _wgcCapture = new();
+    private ICaptureSource _activeCapture;
     private readonly H264EncoderService _encoder = new();
     private readonly HlsStreamService _hls = new();
     private readonly AudioCaptureService _audio = new();
@@ -100,6 +102,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _tvPairCodeInput = "";
     private bool _tvHlsEnabled;
     private string _tvPairStatus = "Enter 4-char code shown on TV/PS4";
+    private bool _isCropMode;
+    private bool _cropAspectLock16x9 = true;
+    private double _cropX;
+    private double _cropY;
+    private double _cropW = 1.0;
+    private double _cropH = 1.0;
+    private double _appliedCropX;
+    private double _appliedCropY;
+    private double _appliedCropW = 1.0;
+    private double _appliedCropH = 1.0;
+    private bool _isTargetMinimizedWarning;
     private DateTimeOffset? _broadcastStartedAt;
 
     private int _frameCountWindow;
@@ -143,13 +156,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _signaling.RemoteCommandReceived += OnRemoteCommandReceived;
         _webrtc.RemoteCommandReceived += OnRemoteCommandReceived;
 
-        _capture.ClientAreaCrop = _settings.ClientAreaCrop;
-        _capture.TopCropPixels = _settings.TopCropPixels;
-        _capture.FramePostProcessor = PostProcessCapturedFrame;
-        _capture.FrameCaptured += OnFrameCaptured;
-        _capture.CaptureError += (_, msg) =>
+        _activeCapture = _dxgiCapture;
+        _dxgiCapture.ClientAreaCrop = _settings.ClientAreaCrop;
+        _dxgiCapture.TopCropPixels = _settings.TopCropPixels;
+        _dxgiCapture.FramePostProcessor = PostProcessCapturedFrame;
+        _dxgiCapture.FrameCaptured += OnFrameCaptured;
+        _dxgiCapture.CaptureError += (_, msg) =>
         {
-            LogDiag("Capture", msg);
+            LogDiag("DXGI", msg);
+            _dispatcher.Invoke(() => StatusMessage = msg);
+        };
+
+        _wgcCapture.FramePostProcessor = PostProcessCapturedFrame;
+        _wgcCapture.FrameCaptured += OnFrameCaptured;
+        _wgcCapture.CaptureError += (_, msg) =>
+        {
+            LogDiag("WGC", msg);
             _dispatcher.Invoke(() => StatusMessage = msg);
         };
 
@@ -158,6 +180,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (IsBroadcasting && !(IsCurtainEffective && MuteAudioOnCurtain))
             {
                 _webrtc.PushAudioFrame(pkt, dur);
+                Interlocked.Add(ref _bytesSentWindow, pkt.Length);
             }
         };
         _audio.LevelChanged += db =>
@@ -283,26 +306,118 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             if (_selectedSource?.Id == value?.Id) return;
             _selectedSource = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SourceBadgeText));
+            OnPropertyChanged(nameof(IsWindowSourceSelected));
             // Live source switching without disconnecting viewers!
             if (IsBroadcasting && _selectedSource is not null)
             {
-                _capture.Start(_selectedSource, SelectedPreset.Fps);
+                StartActiveCapture(_selectedSource, SelectedPreset.Fps);
                 _encoder.ForceKeyFrame();
                 StatusMessage = $"Switched source -> {_selectedSource.DisplayName}";
             }
         }
     }
 
+    public bool IsWindowSourceSelected => SelectedSource?.Kind == CaptureSourceKind.Window;
+    public string SourceBadgeText => SelectedSource?.Kind == CaptureSourceKind.Window ? "WGC Window" : "Monitor";
+
+    public bool IsTargetMinimizedWarning
+    {
+        get => _isTargetMinimizedWarning;
+        private set { _isTargetMinimizedWarning = value; OnPropertyChanged(); }
+    }
+
+    public bool IsCropMode
+    {
+        get => _isCropMode;
+        set { _isCropMode = value; OnPropertyChanged(); }
+    }
+
+    public bool CropAspectLock16x9
+    {
+        get => _cropAspectLock16x9;
+        set { _cropAspectLock16x9 = value; OnPropertyChanged(); }
+    }
+
+    public double CropX { get => _cropX; set { _cropX = Math.Clamp(value, 0, 0.95); OnPropertyChanged(); } }
+    public double CropY { get => _cropY; set { _cropY = Math.Clamp(value, 0, 0.95); OnPropertyChanged(); } }
+    public double CropW { get => _cropW; set { _cropW = Math.Clamp(value, 0.05, 1.0 - _cropX); OnPropertyChanged(); } }
+    public double CropH { get => _cropH; set { _cropH = Math.Clamp(value, 0.05, 1.0 - _cropY); OnPropertyChanged(); } }
+
+    public bool IsCropped => _appliedCropX > 0.005 || _appliedCropY > 0.005 || _appliedCropW < 0.995 || _appliedCropH < 0.995;
+
+    public void CommitCropRect()
+    {
+        _appliedCropX = _cropX;
+        _appliedCropY = _cropY;
+        _appliedCropW = _cropW;
+        _appliedCropH = _cropH;
+        OnPropertyChanged(nameof(IsCropped));
+        _encoder.ForceKeyFrame();
+        StatusMessage = IsCropped
+            ? $"Crop applied: {(_appliedCropW * 100):0}% × {(_appliedCropH * 100):0}%"
+            : "Crop reset to full frame.";
+    }
+
+    public void ApplyYouTubeFitCrop()
+    {
+        CropX = 0.01;
+        CropY = 0.14;
+        CropW = 0.72;
+        CropH = 0.72;
+        CommitCropRect();
+        IsCropMode = true;
+    }
+
+    public void ResetCropFull()
+    {
+        CropX = 0;
+        CropY = 0;
+        CropW = 1.0;
+        CropH = 1.0;
+        CommitCropRect();
+        IsCropMode = false;
+    }
+
+    public void TuckWindowBehind()
+    {
+        if (SelectedSource?.Kind == CaptureSourceKind.Window && SelectedSource.WindowHandle != 0)
+        {
+            var ok = WgcCaptureService.TuckWindowBehind(SelectedSource.WindowHandle);
+            IsTargetMinimizedWarning = false;
+            StatusMessage = ok
+                ? "Target window tucked behind other windows (still streaming)."
+                : "Could not tuck target window.";
+        }
+    }
+
+    private void StartActiveCapture(CaptureSourceItem source, int fps)
+    {
+        _dxgiCapture.Stop();
+        _wgcCapture.Stop();
+
+        if (source.Kind == CaptureSourceKind.Window)
+        {
+            _activeCapture = _wgcCapture;
+            _wgcCapture.Start(source, fps);
+        }
+        else
+        {
+            _activeCapture = _dxgiCapture;
+            _dxgiCapture.Start(source, fps);
+        }
+    }
+
     public bool ClientAreaCrop
     {
         get => _settings.ClientAreaCrop;
-        set { _settings.ClientAreaCrop = value; _capture.ClientAreaCrop = value; OnPropertyChanged(); SaveSettings(); }
+        set { _settings.ClientAreaCrop = value; _dxgiCapture.ClientAreaCrop = value; OnPropertyChanged(); SaveSettings(); }
     }
 
     public int TopCropPixels
     {
         get => _settings.TopCropPixels;
-        set { _settings.TopCropPixels = Math.Clamp(value, 0, 160); _capture.TopCropPixels = _settings.TopCropPixels; OnPropertyChanged(); SaveSettings(); }
+        set { _settings.TopCropPixels = Math.Clamp(value, 0, 160); _dxgiCapture.TopCropPixels = _settings.TopCropPixels; OnPropertyChanged(); SaveSettings(); }
     }
 
     public EncodingPreset SelectedPreset
@@ -681,7 +796,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             _audio.Start(SelectedAudioDevice?.Id);
         }
 
-        _capture.Start(SelectedSource, SelectedPreset.Fps);
+        StartActiveCapture(SelectedSource, SelectedPreset.Fps);
         _broadcastStartedAt = DateTimeOffset.UtcNow;
         IsBroadcasting = true;
         TelemetryIcePath = _signaling.IsConnected ? "READY" : "LOCAL";
@@ -691,7 +806,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public async Task StopBroadcastAsync()
     {
-        _capture.Stop();
+        _dxgiCapture.Stop();
+        _wgcCapture.Stop();
         _audio.Stop();
         _webrtc.CloseAll();
         await _signaling.DisconnectAsync();
@@ -835,23 +951,58 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private void OnFrameCaptured(object? sender, CapturedFrameEventArgs e)
     {
         Interlocked.Increment(ref _frameCountWindow);
-        _lastWidth = e.Width;
-        _lastHeight = e.Height;
+        var frameData = e.BgraData;
+        var frameW = e.Width;
+        var frameH = e.Height;
+        var frameStride = e.Stride;
 
-        var sentBytes = _webrtc.PushVideoFrame(e.BgraData, e.Width, e.Height, SelectedPreset);
-        if (sentBytes > 0)
+        // Apply normalized interactive crop BEFORE encoding so WebRTC AND LAN HLS match 100%
+        if (IsCropped && frameW > 4 && frameH > 4)
         {
-            Interlocked.Increment(ref _encodedCountWindow);
-            Interlocked.Add(ref _bytesSentWindow, sentBytes);
+            var cx = Math.Clamp((int)Math.Round(_appliedCropX * frameW), 0, frameW - 2) & ~1;
+            var cy = Math.Clamp((int)Math.Round(_appliedCropY * frameH), 0, frameH - 2) & ~1;
+            var cw = Math.Clamp((int)Math.Round(_appliedCropW * frameW), 2, frameW - cx) & ~1;
+            var ch = Math.Clamp((int)Math.Round(_appliedCropH * frameH), 2, frameH - cy) & ~1;
+            var cropped = new byte[cw * ch * 4];
+            var srcRow = frameW * 4;
+            var dstRow = cw * 4;
+            for (var r = 0; r < ch; r++)
+            {
+                Buffer.BlockCopy(frameData, (cy + r) * srcRow + cx * 4, cropped, r * dstRow, dstRow);
+            }
+            frameData = cropped;
+            frameW = cw;
+            frameH = ch;
+            frameStride = dstRow;
         }
 
-        // Feed in-memory HLS ring buffer for TV/PS4 when enabled (respects crop, window isolation & privacy!)
+        _lastWidth = frameW;
+        _lastHeight = frameH;
+
+        byte[]? encodedForStats = null;
+        if (_webrtc.ActivePeerCount > 0)
+        {
+            var sentBytes = _webrtc.PushVideoFrame(frameData, frameW, frameH, SelectedPreset);
+            if (sentBytes > 0)
+            {
+                Interlocked.Increment(ref _encodedCountWindow);
+                Interlocked.Add(ref _bytesSentWindow, sentBytes);
+                encodedForStats = [];
+            }
+        }
+
+        // Feed in-memory HLS ring buffer for TV/PS4 when enabled (uses cropped frame!)
         if (_hls.IsEnabled && _encoder.IsNativeFfmpegReady)
         {
-            var hlsFrame = _encoder.EncodeFrame(e.BgraData, e.Width, e.Height, SelectedPreset, false);
+            var hlsFrame = _encoder.EncodeFrame(frameData, frameW, frameH, SelectedPreset, false);
             if (hlsFrame is not null && hlsFrame.Length > 0)
             {
                 _hls.PushH264Frame(hlsFrame, SelectedPreset.Fps);
+                if (encodedForStats is null)
+                {
+                    Interlocked.Increment(ref _encodedCountWindow);
+                    Interlocked.Add(ref _bytesSentWindow, hlsFrame.Length);
+                }
             }
         }
 
@@ -861,19 +1012,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         if ((now - _lastPreviewUpdate).TotalMilliseconds < 50) return;
         _lastPreviewUpdate = now;
 
-        var copy = new byte[e.BgraData.Length];
-        Buffer.BlockCopy(e.BgraData, 0, copy, 0, e.BgraData.Length);
-        var w = e.Width;
-        var h = e.Height;
-        var stride = e.Stride;
+        // Show FULL uncropped frame in preview when Crop Mode is active so user can drag handles
+        var previewSrc = IsCropMode ? e.BgraData : frameData;
+        var pw = IsCropMode ? e.Width : frameW;
+        var ph = IsCropMode ? e.Height : frameH;
+        var pStride = IsCropMode ? e.Stride : frameStride;
+
+        var copy = new byte[previewSrc.Length];
+        Buffer.BlockCopy(previewSrc, 0, copy, 0, previewSrc.Length);
 
         _dispatcher.BeginInvoke(() =>
         {
-            if (PreviewBitmap is null || PreviewBitmap.PixelWidth != w || PreviewBitmap.PixelHeight != h)
+            IsTargetMinimizedWarning = _activeCapture == _wgcCapture && _wgcCapture.IsTargetMinimized;
+            if (PreviewBitmap is null || PreviewBitmap.PixelWidth != pw || PreviewBitmap.PixelHeight != ph)
             {
-                PreviewBitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
+                PreviewBitmap = new WriteableBitmap(pw, ph, 96, 96, PixelFormats.Bgra32, null);
             }
-            PreviewBitmap.WritePixels(new Int32Rect(0, 0, w, h), copy, stride, 0);
+            PreviewBitmap.WritePixels(new Int32Rect(0, 0, pw, ph), copy, pStride, 0);
         }, DispatcherPriority.Render);
     }
 
@@ -929,7 +1084,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         _statsTimer.Stop();
-        _capture.Dispose();
+        _dxgiCapture.Dispose();
+        _wgcCapture.Dispose();
         _audio.Dispose();
         _webrtc.Dispose();
         _encoder.Dispose();
