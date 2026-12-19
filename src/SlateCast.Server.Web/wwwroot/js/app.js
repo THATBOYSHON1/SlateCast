@@ -20,6 +20,16 @@ const el = {
   waitingText: document.getElementById('waitingText'),
   tapToPlayBtn: document.getElementById('tapToPlayBtn'),
   audioUnmuteBanner: document.getElementById('audioUnmuteBanner'),
+  remoteToggleBtn: document.getElementById('remoteToggleBtn'),
+  remoteDrawer: document.getElementById('remoteDrawer'),
+  remoteCloseBtn: document.getElementById('remoteCloseBtn'),
+  remotePermBadge: document.getElementById('remotePermBadge'),
+  trackpad: document.getElementById('trackpad'),
+  trackpadSens: document.getElementById('trackpadSens'),
+  remoteTextInput: document.getElementById('remoteTextInput'),
+  remoteSendTextBtn: document.getElementById('remoteSendTextBtn'),
+  remoteOpenUrlBtn: document.getElementById('remoteOpenUrlBtn'),
+  remoteClipBtn: document.getElementById('remoteClipBtn'),
   hudTop: document.getElementById('hudTop'),
   hudBottom: document.getElementById('hudBottom'),
   hudRoomLabel: document.getElementById('hudRoomLabel'),
@@ -273,6 +283,12 @@ async function connectToRoom(e) {
           el.hudRoomLabel.textContent = newPin;
           setPin(newPin);
         },
+        onRemotePermissionChanged: (allowed) => {
+          if (el.remotePermBadge) {
+            el.remotePermBadge.textContent = allowed ? 'ACTIVE' : 'HOST LOCKED';
+            el.remotePermBadge.className = `mono ${allowed ? 'remote-perm-on' : 'remote-perm-off'}`;
+          }
+        },
         onConnectionState: (state) => {
           if (state === 'connected') {
             el.serverDot.className = 'dot live';
@@ -382,6 +398,83 @@ function setupControls() {
   el.audioUnmuteBanner?.addEventListener('click', () => {
     setAudioMuted(false);
   });
+
+  // ---- Couch Remote dual-transport wiring (DataChannel first, SignalR fallback) ----
+  const sendRemote = (cmd) => {
+    const payload = { roomPin: activePin, viewerId: '', ...cmd };
+    if (viewer?.sendRemoteOverDataChannel(payload)) return;
+    signaling?.sendRemoteCommand(payload).catch(() => {});
+  };
+
+  el.remoteToggleBtn?.addEventListener('click', () => {
+    el.remoteDrawer?.classList.toggle('hidden');
+    revealHud();
+  });
+  el.remoteCloseBtn?.addEventListener('click', () => el.remoteDrawer?.classList.add('hidden'));
+
+  document.querySelectorAll('[data-media]').forEach((b) =>
+    b.addEventListener('click', () => sendRemote({ kind: 'media', action: b.dataset.media })));
+  document.querySelectorAll('[data-key]').forEach((b) =>
+    b.addEventListener('click', () => sendRemote({ kind: 'key', action: b.dataset.key })));
+  document.querySelectorAll('[data-hotkey]').forEach((b) =>
+    b.addEventListener('click', () => sendRemote({ kind: 'hotkey', action: b.dataset.hotkey })));
+  document.querySelectorAll('[data-host]').forEach((b) =>
+    b.addEventListener('click', () => sendRemote({ kind: 'host_action', action: b.dataset.host })));
+
+  el.remoteSendTextBtn?.addEventListener('click', () => {
+    const t = el.remoteTextInput?.value || '';
+    if (t) sendRemote({ kind: 'text', text: t });
+  });
+  el.remoteOpenUrlBtn?.addEventListener('click', () => {
+    const t = el.remoteTextInput?.value || '';
+    if (t) sendRemote({ kind: 'open_url', text: t });
+  });
+  el.remoteClipBtn?.addEventListener('click', () => {
+    const t = el.remoteTextInput?.value || '';
+    if (t) sendRemote({ kind: 'clipboard', text: t });
+  });
+
+  // Precision Trackpad
+  if (el.trackpad) {
+    const tpPts = new Map();
+    let moved = false;
+    let maxTouches = 0;
+    el.trackpad.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      el.trackpad.setPointerCapture?.(e.pointerId);
+      tpPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      maxTouches = Math.max(maxTouches, tpPts.size);
+      moved = false;
+    });
+    el.trackpad.addEventListener('pointermove', (e) => {
+      if (!tpPts.has(e.pointerId)) return;
+      e.stopPropagation();
+      const prev = tpPts.get(e.pointerId);
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      tpPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (Math.hypot(dx, dy) > 1.5) moved = true;
+      const sens = parseFloat(el.trackpadSens?.value || '1.5');
+      if (tpPts.size === 1) {
+        sendRemote({ kind: 'mouse_move', dx: dx * sens, dy: dy * sens });
+      } else if (tpPts.size === 2) {
+        sendRemote({ kind: 'scroll', dy: -dy * 0.12 });
+      }
+    });
+    const tpEnd = (e) => {
+      if (!tpPts.has(e.pointerId)) return;
+      e.stopPropagation();
+      tpPts.delete(e.pointerId);
+      if (tpPts.size === 0) {
+        if (!moved) {
+          sendRemote({ kind: 'mouse_click', action: maxTouches >= 2 ? 'right' : 'left' });
+        }
+        maxTouches = 0;
+      }
+    };
+    el.trackpad.addEventListener('pointerup', tpEnd);
+    el.trackpad.addEventListener('pointercancel', tpEnd);
+  }
 
   el.fullscreenBtn.addEventListener('click', async () => {
     try {

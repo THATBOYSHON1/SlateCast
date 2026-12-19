@@ -23,11 +23,21 @@ public sealed partial class EmbeddedLanServer : IAsyncDisposable
 {
     private WebApplication? _app;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
+    private readonly ConcurrentDictionary<string, string> _pairedTvPinByCode = new(StringComparer.OrdinalIgnoreCase);
 
+    public Media.HlsStreamService? HlsService { get; set; }
     public bool IsRunning { get; private set; }
     public int ActivePort { get; private set; } = 5088;
     public string StatusText { get; private set; } = "STOPPED";
     public string? LastError { get; private set; }
+
+    public bool AuthorizeTvCode(string code, string roomPin)
+    {
+        var clean = (code ?? "").Trim().ToUpperInvariant();
+        if (clean.Length != 4) return false;
+        _pairedTvPinByCode[clean] = roomPin;
+        return true;
+    }
 
     public async Task<bool> StartAsync(int port = 5088, CancellationToken ct = default)
     {
@@ -78,6 +88,58 @@ public sealed partial class EmbeddedLanServer : IAsyncDisposable
                     [new IceServerEntry(["stun:stun.cloudflare.com:3478"])],
                     false,
                     "stun:stun.cloudflare.com:3478")));
+
+            // ---- Smart TV / PS4 In-Memory HLS Endpoints (Zero SSD Writes) ----
+            app.MapGet("/hls/stream.m3u8", (HttpContext ctx) =>
+            {
+                ctx.Response.Headers.CacheControl = "no-store, no-cache";
+                ctx.Response.Headers.AccessControlAllowOrigin = "*";
+                if (HlsService is null || !HlsService.IsEnabled)
+                    return Results.NotFound("HLS stream is not enabled.");
+                return Results.Text(HlsService.BuildPlaylist(), "application/vnd.apple.mpegurl");
+            });
+
+            app.MapGet("/hls/seg_{seq:long}.ts", (long seq, HttpContext ctx) =>
+            {
+                ctx.Response.Headers.CacheControl = "no-store, no-cache";
+                ctx.Response.Headers.AccessControlAllowOrigin = "*";
+                var data = HlsService?.GetSegment(seq);
+                if (data is null) return Results.NotFound();
+                return Results.File(data, "video/mp2t");
+            });
+
+            // ---- 4-Character TV Pairing Endpoints ----
+            app.MapGet("/api/tv/status", (string? code, HttpContext ctx) =>
+            {
+                ctx.Response.Headers.CacheControl = "no-store";
+                var clean = (code ?? "").Trim().ToUpperInvariant();
+                if (clean.Length != 4)
+                    return Results.Ok(new TvPairStatusDto(clean, false));
+
+                var paired = _pairedTvPinByCode.TryGetValue(clean, out var pin);
+                var hlsReady = HlsService is { IsEnabled: true, HasPlaylist: true };
+                return Results.Ok(new TvPairStatusDto(
+                    Code: clean,
+                    Paired: paired,
+                    RoomPin: paired ? pin : null,
+                    HlsReady: hlsReady,
+                    HlsUrl: hlsReady ? "/hls/stream.m3u8" : null));
+            });
+
+            app.MapGet("/tv", async ctx =>
+            {
+                var tvPath = Path.Combine(wwwroot, "tv.html");
+                if (File.Exists(tvPath))
+                {
+                    ctx.Response.ContentType = "text/html; charset=utf-8";
+                    ctx.Response.Headers.CacheControl = "no-cache";
+                    await ctx.Response.SendFileAsync(tvPath);
+                }
+                else
+                {
+                    ctx.Response.StatusCode = 404;
+                }
+            });
 
             app.MapHub<LanSignalHub>(HubPaths.Signal);
 
@@ -351,6 +413,22 @@ public sealed partial class EmbeddedLanServer : IAsyncDisposable
             {
                 foreach (var c in room.ViewerIdByConn.Keys)
                     await Clients.Client(c).ReceiveTelemetry(snapshot);
+            }
+        }
+
+        public async Task SendRemoteCommand(RemoteCommandDto command)
+        {
+            if (!registry.TryGetRoom(command.RoomPin, out var room) || room is null) return;
+            if (!room.ViewerIdByConn.TryGetValue(Context.ConnectionId, out var viewerId)) return;
+            await Clients.Client(room.HostConnectionId).ReceiveRemoteCommand(viewerId, command);
+        }
+
+        public async Task SetRemoteAllowed(string roomPin, string viewerId, bool allowed)
+        {
+            if (registry.TryGetRoom(roomPin, out var room) && room is not null &&
+                room.ViewersById.TryGetValue(viewerId, out var v))
+            {
+                await Clients.Client(v.ConnectionId).RemotePermissionChanged(allowed);
             }
         }
 

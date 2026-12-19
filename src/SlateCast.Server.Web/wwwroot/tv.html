@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SlateCast TV</title>
+  <link rel="stylesheet" href="/tv.css" />
+</head>
+<body>
+  <div id="pairScreen" class="pair-screen">
+    <div class="pair-card">
+      <div class="pair-brand">SLATECAST · TV / PS4 MODE</div>
+      <div class="pair-label">PAIRING CODE</div>
+      <div id="pairCode" class="pair-code">----</div>
+      <div id="pairStatus" class="pair-status">Enter this code in SlateCast → TV/LAN on your PC</div>
+      <div class="pair-actions">
+        <button id="btnRetryHls" type="button" class="tv-btn" tabindex="1">Start HLS Now</button>
+        <button id="btnNewCode" type="button" class="tv-btn tv-btn-secondary" tabindex="2">New Code</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="playerScreen" class="player-screen hidden">
+    <video id="tvVideo" autoplay="autoplay" playsinline="playsinline" webkit-playsinline="webkit-playsinline" muted="muted"></video>
+    <div id="tvHud" class="tv-hud">
+      <span id="tvModeLabel" class="hud-badge">HLS LAN</span>
+      <button id="btnUnmute" type="button" class="tv-btn tv-btn-small" tabindex="3">Unmute</button>
+      <button id="btnBackPair" type="button" class="tv-btn tv-btn-small tv-btn-secondary" tabindex="4">Disconnect</button>
+    </div>
+  </div>
+
+  <script src="/tv.js"></script>
+</body>
+</html>

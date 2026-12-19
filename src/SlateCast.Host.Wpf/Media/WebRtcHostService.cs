@@ -29,6 +29,7 @@ public sealed class WebRtcHostService(HostSignalingClient signaling, H264Encoder
     public long TotalPacketsPushed { get; private set; }
 
     public event Action<string, IcePathKind>? PeerIcePathChanged;
+    public event Action<string, RemoteCommandDto>? RemoteCommandReceived;
 
     public void SetIceConfig(IceConfigDto config) => _iceConfig = config;
 
@@ -106,6 +107,26 @@ public sealed class WebRtcHostService(HostSignalingClient signaling, H264Encoder
 
         _peers[viewerConnectionId] = pc;
         _connectionIdByViewerId[viewerId] = viewerConnectionId;
+
+        // Create dedicated DataChannel for low-latency Couch Remote control packets
+        var remoteDc = await pc.createDataChannel("slatecast-remote");
+        remoteDc.onmessage += (_, _, data) =>
+        {
+            try
+            {
+                var json = System.Text.Encoding.UTF8.GetString(data);
+                var cmd = System.Text.Json.JsonSerializer.Deserialize<RemoteCommandDto>(json,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (cmd is not null)
+                {
+                    RemoteCommandReceived?.Invoke(viewerId, cmd);
+                }
+            }
+            catch
+            {
+                // ignore malformed remote packets
+            }
+        };
 
         var offer = pc.createOffer(null);
         await pc.setLocalDescription(offer);

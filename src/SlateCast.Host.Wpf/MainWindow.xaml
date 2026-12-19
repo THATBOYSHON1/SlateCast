@@ -335,6 +335,9 @@
                               </TextBlock>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                              <CheckBox Content="Remote" Margin="0,0,6,0" FontSize="9.5"
+                                        IsChecked="{Binding AllowRemote, Mode=TwoWay}"
+                                        Click="OnViewerRemoteToggleClick" Tag="{Binding}" />
                               <Button Content="ALLOW" Style="{StaticResource StudioButton}"
                                       Visibility="{Binding IsPending, Mode=OneWay, Converter={StaticResource BoolToVis}}"
                                       Padding="6,3" FontSize="10" Margin="0,0,4,0" Click="OnApproveViewerClick" Tag="{Binding}" />
@@ -347,6 +350,10 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
+                  <Button Style="{StaticResource StudioButton}" Click="OnKillRemoteClick" Margin="0,6,0,0"
+                          BorderBrush="{StaticResource BrushStatusStop}" Foreground="{StaticResource BrushStatusStop}">
+                    <TextBlock Text="KILL ALL REMOTE INPUT" FontFamily="{StaticResource FontMono}" FontSize="10" />
+                  </Button>
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
@@ -484,8 +491,25 @@
 
                   <Border Background="{StaticResource BrushBaseCanvas}" BorderBrush="{StaticResource BrushHairlineBorder}"
                           BorderThickness="1" CornerRadius="4" Padding="10">
-                    <TextBlock Text="Part 2 Preview: Local HLS (/tv) &amp; 4-char Smart TV / PS4 Pairing Code will be enabled here after Part 1 passes live testing."
-                               FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" TextWrapping="Wrap" />
+                    <StackPanel>
+                      <TextBlock Text="SMART TV &amp; PS4 BROWSER (IN-MEMORY HLS)" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                      <CheckBox Content="Enable Local HLS (/hls/stream.m3u8)" IsChecked="{Binding TvHlsEnabled, Mode=TwoWay}" Margin="0,0,0,8" />
+                      <TextBlock Text="TV URL (PLAIN HTTP — NO MIXED CONTENT)" FontSize="9.5" Foreground="{StaticResource BrushTextMuted}" Margin="0,0,0,3" />
+                      <TextBlock Text="{Binding TvPageUrl, Mode=OneWay}" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushAccentAmber}" Margin="0,0,0,8" />
+                      <TextBlock Text="4-CHAR TV PAIRING CODE" FontSize="9.5" Foreground="{StaticResource BrushTextMuted}" Margin="0,0,0,4" />
+                      <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Style="{StaticResource StudioTextBox}" MaxLength="4"
+                                 Text="{Binding TvPairCodeInput, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button Grid.Column="1" Margin="6,0,0,0" Style="{StaticResource StudioButton}" Click="OnPairTvCodeClick" Padding="12,4">
+                          <TextBlock Text="PAIR TV" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushAccentAmber}" />
+                        </Button>
+                      </Grid>
+                      <TextBlock Text="{Binding TvPairStatus, Mode=OneWay}" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextMuted}" TextWrapping="Wrap" />
+                    </StackPanel>
                   </Border>
                 </StackPanel>
               </ScrollViewer>

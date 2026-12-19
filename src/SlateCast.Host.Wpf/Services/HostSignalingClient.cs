@@ -21,6 +21,7 @@ public sealed class HostSignalingClient : IAsyncDisposable
     public event Action<string, SdpPayload>? AnswerReceived;
     public event Action<string, IceCandidatePayload>? IceCandidateReceived;
     public event Action<string>? ConnectionStateChanged;
+    public event Action<string, RemoteCommandDto>? RemoteCommandReceived;
 
     public async Task<IceConfigDto> FetchIceConfigAsync(string baseUrl, string? roomPin = null, CancellationToken ct = default)
     {
@@ -80,6 +81,8 @@ public sealed class HostSignalingClient : IAsyncDisposable
             (fromConnId, payload) => AnswerReceived?.Invoke(fromConnId, payload));
         _connection.On<string, IceCandidatePayload>(nameof(ISignalHubClient.ReceiveIceCandidate),
             (fromConnId, payload) => IceCandidateReceived?.Invoke(fromConnId, payload));
+        _connection.On<string, RemoteCommandDto>(nameof(ISignalHubClient.ReceiveRemoteCommand),
+            (viewerId, cmd) => RemoteCommandReceived?.Invoke(viewerId, cmd));
 
         _connection.Reconnecting += _ => { ConnectionStateChanged?.Invoke("RECONNECTING"); return Task.CompletedTask; };
         _connection.Reconnected += _ => { ConnectionStateChanged?.Invoke("ONLINE"); return Task.CompletedTask; };
@@ -146,6 +149,17 @@ public sealed class HostSignalingClient : IAsyncDisposable
         {
             // Normal during disconnect / teardown
         }
+    }
+
+    public async Task SetRemoteAllowedAsync(string pin, string viewerId, bool allowed)
+    {
+        var conn = _connection;
+        if (conn is null || conn.State != HubConnectionState.Connected) return;
+        try
+        {
+            await conn.InvokeAsync(nameof(ISignalHubServer.SetRemoteAllowed), pin, viewerId, allowed);
+        }
+        catch { }
     }
 
     public async Task DisconnectAsync()

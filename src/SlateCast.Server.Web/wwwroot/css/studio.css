@@ -437,3 +437,83 @@ html, body {
   letter-spacing: 0.04em;
   cursor: pointer;
 }
+
+.remote-drawer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border-hairline);
+  padding-bottom: env(safe-area-inset-bottom);
+  max-height: 76vh;
+  overflow-y: auto;
+}
+
+.remote-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-chrome);
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.remote-perm-off { color: var(--status-stop); }
+.remote-perm-on { color: var(--status-live); }
+
+.remote-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.remote-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.remote-row .hud-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.remote-keys {
+  overflow-x: auto;
+}
+
+.trackpad {
+  height: 120px;
+  background: var(--bg-viewport);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5E718B;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  touch-action: none;
+  user-select: none;
+}
+
+.remote-input {
+  flex: 2;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--bg-viewport);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}

@@ -128,6 +128,23 @@ public sealed class SignalHub(RoomRegistry registry, ILogger<SignalHub> logger) 
         }
     }
 
+    public async Task SendRemoteCommand(RemoteCommandDto command)
+    {
+        if (!registry.TryGetRoom(command.RoomPin, out var room) || room is null) return;
+        if (!room.ViewerIdByConnectionId.TryGetValue(Context.ConnectionId, out var viewerId)) return;
+        await Clients.Client(room.HostConnectionId).ReceiveRemoteCommand(viewerId, command);
+    }
+
+    public async Task SetRemoteAllowed(string roomPin, string viewerId, bool allowed)
+    {
+        if (!registry.TryGetRoom(roomPin, out var room) || room is null || room.HostConnectionId != Context.ConnectionId)
+            return;
+        if (room.ViewersById.TryGetValue(viewerId, out var viewer))
+        {
+            await Clients.Client(viewer.ConnectionId).RemotePermissionChanged(allowed);
+        }
+    }
+
     public async Task LeaveRoom(string roomPin)
     {
         await HandleDisconnectInternal(Context.ConnectionId);

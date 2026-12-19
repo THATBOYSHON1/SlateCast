@@ -127,6 +127,9 @@
       </div>
 
       <div class="hud-group">
+        <button id="remoteToggleBtn" type="button" class="hud-btn" title="Couch Remote">
+          <span class="label-text">Remote</span>
+        </button>
         <button id="muteBtn" type="button" class="hud-btn" title="Mute or Unmute">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M2.5 6H5.5L9 3V13L5.5 10H2.5V6Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
@@ -142,6 +145,63 @@
         </button>
       </div>
     </div>
+
+    <!-- Collapsible Couch Remote Drawer -->
+    <aside id="remoteDrawer" class="remote-drawer hidden">
+      <div class="remote-header">
+        <span class="mono">COUCH REMOTE</span>
+        <span id="remotePermBadge" class="mono remote-perm-off">HOST LOCKED</span>
+        <button id="remoteCloseBtn" type="button" class="hud-btn">Close</button>
+      </div>
+      <div class="remote-body">
+        <div class="remote-row">
+          <button type="button" class="hud-btn" data-media="prev">Prev</button>
+          <button type="button" class="hud-btn" data-media="seek_back">-10s</button>
+          <button type="button" class="hud-btn" data-media="play_pause">Play</button>
+          <button type="button" class="hud-btn" data-media="seek_fwd">+10s</button>
+          <button type="button" class="hud-btn" data-media="next">Next</button>
+        </div>
+        <div class="remote-row">
+          <button type="button" class="hud-btn" data-media="vol_down">Vol-</button>
+          <button type="button" class="hud-btn" data-media="mute">Mute</button>
+          <button type="button" class="hud-btn" data-media="vol_up">Vol+</button>
+          <button type="button" class="hud-btn" data-media="fullscreen">F</button>
+          <button type="button" class="hud-btn" data-media="escape">Esc</button>
+        </div>
+
+        <div id="trackpad" class="trackpad">
+          <span class="mono">TRACKPAD · TAP=CLICK · 2F=RIGHT/SCROLL</span>
+        </div>
+        <div class="remote-row" style="align-items:center;">
+          <span class="mono" style="font-size:10px;color:#8FA3BF;">SENS</span>
+          <input id="trackpadSens" type="range" min="0.5" max="3" step="0.1" value="1.5" style="flex:1;" />
+        </div>
+
+        <div class="remote-row">
+          <input id="remoteTextInput" class="remote-input" type="text" placeholder="Type text, URL, or clipboard..." />
+          <button id="remoteSendTextBtn" type="button" class="hud-btn">Type</button>
+          <button id="remoteOpenUrlBtn" type="button" class="hud-btn">URL</button>
+          <button id="remoteClipBtn" type="button" class="hud-btn">Clip</button>
+        </div>
+
+        <div class="remote-row remote-keys">
+          <button type="button" class="hud-btn" data-key="Enter">Ent</button>
+          <button type="button" class="hud-btn" data-key="Backspace">Bksp</button>
+          <button type="button" class="hud-btn" data-key="Space">Spc</button>
+          <button type="button" class="hud-btn" data-hotkey="Ctrl+C">^C</button>
+          <button type="button" class="hud-btn" data-hotkey="Ctrl+V">^V</button>
+          <button type="button" class="hud-btn" data-hotkey="Alt+Tab">A+Tab</button>
+          <button type="button" class="hud-btn" data-key="F11">F11</button>
+        </div>
+        <div class="remote-row">
+          <button type="button" class="hud-btn" data-host="toggle_curtain">Curtain</button>
+          <button type="button" class="hud-btn" data-host="focus_window">Focus</button>
+          <button type="button" class="hud-btn" data-host="preset_1080p30">1080p</button>
+          <button type="button" class="hud-btn" data-host="preset_720p30">720p</button>
+          <button type="button" class="hud-btn" data-host="preset_540p24">540p</button>
+        </div>
+      </div>
+    </aside>
   </section>
 
   <!-- SignalR Browser Client (loaded from CDN with graceful fallback message if offline) -->

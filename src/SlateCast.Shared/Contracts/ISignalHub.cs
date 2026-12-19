@@ -25,6 +25,8 @@ public interface ISignalHubClient
     Task ReceiveIceCandidate(string fromConnectionId, IceCandidatePayload payload);
     Task ReceiveTelemetry(TelemetrySnapshot snapshot);
     Task RoomPinRotated(string newRoomPin);
+    Task ReceiveRemoteCommand(string viewerId, RemoteCommandDto command);
+    Task RemotePermissionChanged(bool allowed);
 }
 
 /// <summary>
@@ -42,5 +44,7 @@ public interface ISignalHubServer
     Task SendAnswer(SdpPayload payload);
     Task SendIceCandidate(IceCandidatePayload payload);
     Task ReportTelemetry(string roomPin, TelemetrySnapshot snapshot);
+    Task SendRemoteCommand(RemoteCommandDto command);
+    Task SetRemoteAllowed(string roomPin, string viewerId, bool allowed);
     Task LeaveRoom(string roomPin);
 }

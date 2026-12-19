@@ -167,4 +167,16 @@ public partial class MainWindow : Window
     {
         if (sender is Button { Tag: ViewerRowItem item }) await _vm.KickViewerAsync(item);
     }
+
+    private async void OnViewerRemoteToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.CheckBox { Tag: ViewerRowItem item } cb)
+        {
+            await _vm.ToggleViewerRemoteAsync(item, cb.IsChecked == true);
+        }
+    }
+
+    private async void OnKillRemoteClick(object sender, RoutedEventArgs e) => await _vm.KillAllRemoteControlAsync();
+
+    private void OnPairTvCodeClick(object sender, RoutedEventArgs e) => _vm.PairTvCode();
 }

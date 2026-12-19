@@ -62,6 +62,13 @@ export class WebRtcViewer {
       this.onState?.('streaming');
     };
 
+    this.pc.ondatachannel = (event) => {
+      if (event.channel?.label === 'slatecast-remote') {
+        this.remoteChannel = event.channel;
+        this.log('Remote control DataChannel ready.');
+      }
+    };
+
     this.pc.onicecandidate = (event) => {
       if (event.candidate && this.hostConnectionId) {
         this.signaling.sendIceCandidate(this.roomPin, this.hostConnectionId, event.candidate);
@@ -214,6 +221,18 @@ export class WebRtcViewer {
       clearInterval(this.statsTimer);
       this.statsTimer = null;
     }
+  }
+
+  sendRemoteOverDataChannel(command) {
+    if (this.remoteChannel && this.remoteChannel.readyState === 'open') {
+      try {
+        this.remoteChannel.send(JSON.stringify(command));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
   }
 
   close() {

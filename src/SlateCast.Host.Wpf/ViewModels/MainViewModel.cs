@@ -64,10 +64,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly DxgiCaptureService _capture = new();
     private readonly H264EncoderService _encoder = new();
+    private readonly HlsStreamService _hls = new();
     private readonly AudioCaptureService _audio = new();
     private readonly HostSignalingClient _signaling = new();
     private readonly EmbeddedLanServer _lanServer = new();
     private readonly PrivacyEngineService _privacy = new();
+    private readonly CouchRemoteService _remote = new();
     private readonly WebRtcHostService _webrtc;
     private readonly TokenLabSnapshotService _tokenLab = new();
     private readonly SlateCastSettings _settings;
@@ -95,6 +97,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _lanServerStatus = "STOPPED";
     private string _newExcludedProcess = "";
     private string _newAutoCurtainKeyword = "";
+    private string _tvPairCodeInput = "";
+    private bool _tvHlsEnabled;
+    private string _tvPairStatus = "Enter 4-char code shown on TV/PS4";
     private DateTimeOffset? _broadcastStartedAt;
 
     private int _frameCountWindow;
@@ -133,6 +138,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         foreach (var k in _settings.AutoCurtainKeywords) AutoCurtainKeywords.Add(k);
 
         _webrtc = new WebRtcHostService(_signaling, _encoder);
+        _lanServer.HlsService = _hls;
+
+        _signaling.RemoteCommandReceived += OnRemoteCommandReceived;
+        _webrtc.RemoteCommandReceived += OnRemoteCommandReceived;
 
         _capture.ClientAreaCrop = _settings.ClientAreaCrop;
         _capture.TopCropPixels = _settings.TopCropPixels;
@@ -390,6 +399,79 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public string NewExcludedProcess { get => _newExcludedProcess; set { _newExcludedProcess = value; OnPropertyChanged(); } }
     public string NewAutoCurtainKeyword { get => _newAutoCurtainKeyword; set { _newAutoCurtainKeyword = value; OnPropertyChanged(); } }
+
+    // ---- Smart TV / PS4 HLS & Pairing ----
+    public bool TvHlsEnabled
+    {
+        get => _tvHlsEnabled;
+        set
+        {
+            _tvHlsEnabled = value;
+            _hls.IsEnabled = value;
+            OnPropertyChanged();
+            StatusMessage = value ? "In-memory LAN HLS enabled (/hls/stream.m3u8)." : "LAN HLS disabled.";
+        }
+    }
+
+    public string TvPairCodeInput
+    {
+        get => _tvPairCodeInput;
+        set { _tvPairCodeInput = (value ?? "").Trim().ToUpperInvariant(); OnPropertyChanged(); }
+    }
+
+    public string TvPairStatus { get => _tvPairStatus; private set { _tvPairStatus = value; OnPropertyChanged(); } }
+    public string TvPageUrl => $"{LanBaseUrl}/tv";
+
+    public void PairTvCode()
+    {
+        if (TvPairCodeInput.Length != 4)
+        {
+            TvPairStatus = "Code must be 4 characters (e.g. K7M2).";
+            return;
+        }
+        if (!TvHlsEnabled) TvHlsEnabled = true;
+        var ok = _lanServer.AuthorizeTvCode(TvPairCodeInput, RoomPin);
+        TvPairStatus = ok ? $"Authorized TV/PS4 code {TvPairCodeInput}!" : "Invalid TV pairing code.";
+        StatusMessage = TvPairStatus;
+    }
+
+    public async Task ToggleViewerRemoteAsync(ViewerRowItem viewer, bool allowed)
+    {
+        viewer.AllowRemote = allowed;
+        await _signaling.SetRemoteAllowedAsync(RoomPin, viewer.ViewerId, allowed);
+        StatusMessage = allowed ? $"Remote control ENABLED for {viewer.DeviceLabel}." : $"Remote control LOCKED for {viewer.DeviceLabel}.";
+    }
+
+    public async Task KillAllRemoteControlAsync()
+    {
+        _remote.GlobalKillActive = true;
+        foreach (var v in Viewers)
+        {
+            v.AllowRemote = false;
+            await _signaling.SetRemoteAllowedAsync(RoomPin, v.ViewerId, false);
+        }
+        _remote.GlobalKillActive = false;
+        StatusMessage = "All remote control permissions revoked.";
+    }
+
+    private void OnRemoteCommandReceived(string viewerId, RemoteCommandDto cmd)
+    {
+        var viewer = Viewers.FirstOrDefault(v => v.ViewerId == viewerId);
+        if (viewer is null || !viewer.AllowRemote) return;
+
+        var targetHwnd = SelectedSource?.Kind == CaptureSourceKind.Window ? SelectedSource.WindowHandle : 0;
+        _remote.Execute(cmd, action => _dispatcher.BeginInvoke(() =>
+        {
+            switch (action)
+            {
+                case "toggle_curtain": TogglePrivacyCurtain(); break;
+                case "preset_1080p30": SelectedPreset = EncodingPreset.P1080_30; break;
+                case "preset_720p30": SelectedPreset = EncodingPreset.P720_30; break;
+                case "preset_720p60": SelectedPreset = EncodingPreset.P720_60; break;
+                case "preset_540p24": SelectedPreset = EncodingPreset.P540_24; break;
+            }
+        }), targetHwnd);
+    }
 
     // ---- General / Tray / Token Lab ----
     public bool MinimizeToTray { get => _settings.MinimizeToTray; set { _settings.MinimizeToTray = value; OnPropertyChanged(); SaveSettings(); } }
@@ -761,6 +843,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         {
             Interlocked.Increment(ref _encodedCountWindow);
             Interlocked.Add(ref _bytesSentWindow, sentBytes);
+        }
+
+        // Feed in-memory HLS ring buffer for TV/PS4 when enabled (respects crop, window isolation & privacy!)
+        if (_hls.IsEnabled && _encoder.IsNativeFfmpegReady)
+        {
+            var hlsFrame = _encoder.EncodeFrame(e.BgraData, e.Width, e.Height, SelectedPreset, false);
+            if (hlsFrame is not null && hlsFrame.Length > 0)
+            {
+                _hls.PushH264Frame(hlsFrame, SelectedPreset.Fps);
+            }
         }
 
         if (IsPreviewPaused) return;

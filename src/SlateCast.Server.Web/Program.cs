@@ -78,6 +78,20 @@ app.MapGet(HubPaths.IceConfig, async (
     return Results.Ok(config);
 });
 
+app.MapGet("/tv", async (HttpContext ctx, IWebHostEnvironment env) =>
+{
+    var tvPath = Path.Combine(env.WebRootPath, "tv.html");
+    if (File.Exists(tvPath))
+    {
+        ctx.Response.ContentType = "text/html; charset=utf-8";
+        await ctx.Response.SendFileAsync(tvPath);
+    }
+    else
+    {
+        ctx.Response.StatusCode = 404;
+    }
+});
+
 app.MapHub<SignalHub>(HubPaths.Signal);
 
 app.MapFallbackToFile("index.html");

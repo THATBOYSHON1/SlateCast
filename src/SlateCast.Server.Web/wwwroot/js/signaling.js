@@ -58,6 +58,11 @@ export class SignalingClient {
       this.handlers.onPinRotated?.(newPin);
     });
 
+    this.connection.on('RemotePermissionChanged', (allowed) => {
+      this.log(`Remote control ${allowed ? 'ENABLED' : 'LOCKED'} by host.`);
+      this.handlers.onRemotePermissionChanged?.(Boolean(allowed));
+    });
+
     this.connection.onreconnecting(() => {
       this.log('SignalR reconnecting...');
       this.handlers.onConnectionState?.('reconnecting');
@@ -103,6 +108,12 @@ export class SignalingClient {
       sdpMid: candidate.sdpMid ?? null,
       sdpMLineIndex: candidate.sdpMLineIndex ?? null
     });
+  }
+
+  async sendRemoteCommand(command) {
+    if (this.connection && this.connection.state === window.signalR.HubConnectionState.Connected) {
+      await this.connection.invoke('SendRemoteCommand', command);
+    }
   }
 
   async leaveRoom(roomPin) {

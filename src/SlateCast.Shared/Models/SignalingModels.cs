@@ -96,3 +96,21 @@ public sealed record HealthStatusDto(
     int ConnectedViewers,
     bool TurnConfigured,
     DateTimeOffset UtcNow);
+
+public sealed record RemoteCommandDto(
+    string RoomPin,
+    string ViewerId,
+    string Kind,      // "mouse_move" | "mouse_click" | "mouse_down" | "mouse_up" | "scroll" | "key" | "hotkey" | "text" | "media" | "open_url" | "clipboard" | "host_action"
+    string? Action = null,
+    double Dx = 0,
+    double Dy = 0,
+    string? Text = null);
+
+public sealed record TvPairRequest(string Code);
+
+public sealed record TvPairStatusDto(
+    string Code,
+    bool Paired,
+    string? RoomPin = null,
+    bool HlsReady = false,
+    string? HlsUrl = null);
