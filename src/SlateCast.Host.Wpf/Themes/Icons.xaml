@@ -1,0 +1,14 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Crisp 1px monochrome vector geometry (zero emojis) -->
+  <Geometry x:Key="IconRefresh">M13 8A5 5 0 1 1 11.2 4.2M11.5 2V4.5H9</Geometry>
+  <Geometry x:Key="IconCopy">M5 5H12V13H5V5ZM3 10V3H10</Geometry>
+  <Geometry x:Key="IconRotate">M12.5 5.5A5 5 0 1 0 13 9M12.5 2.5V5.5H9.5</Geometry>
+  <Geometry x:Key="IconEye">M1.5 8C3.2 5 5.5 3.5 8 3.5C10.5 3.5 12.8 5 14.5 8C12.8 11 10.5 12.5 8 12.5C5.5 12.5 3.2 11 1.5 8ZM8 6A2 2 0 1 0 8 10A2 2 0 1 0 8 6Z</Geometry>
+  <Geometry x:Key="IconEyeOff">M2 2L14 14M6 4.1C6.6 3.7 7.3 3.5 8 3.5C10.5 3.5 12.8 5 14.5 8C13.8 9.2 12.9 10.2 12 11M10 11.9C9.4 12.3 8.7 12.5 8 12.5C5.5 12.5 3.2 11 1.5 8C2.2 6.8 3.1 5.8 4 5</Geometry>
+  <Geometry x:Key="IconSettings">M8 5.5A2.5 2.5 0 1 0 8 10.5A2.5 2.5 0 1 0 8 5.5ZM8 1.5V3M8 13V14.5M1.5 8H3M13 8H14.5M3.4 3.4L4.5 4.5M11.5 11.5L12.6 12.6M12.6 3.4L11.5 4.5M4.5 11.5L3.4 12.6</Geometry>
+  <Geometry x:Key="IconScan">M2.5 5.5V2.5H5.5M10.5 2.5H13.5V5.5M13.5 10.5V13.5H10.5M5.5 13.5H2.5V10.5M4.5 8H11.5</Geometry>
+  <Geometry x:Key="IconMin">M3 8H13</Geometry>
+  <Geometry x:Key="IconMax">M3.5 3.5H12.5V12.5H3.5V3.5Z</Geometry>
+  <Geometry x:Key="IconClose">M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5</Geometry>
+</ResourceDictionary>

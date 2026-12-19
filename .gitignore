@@ -1,0 +1,21 @@
+# Build artifacts
+**/bin/
+**/obj/
+*.user
+*.suo
+*.cache
+*.log
+.vs/
+.vscode/
+
+# Secrets & local configs (NEVER commit)
+*.env
+*.local.env
+TOKENLAB_API_KEY.env
+**/slatecast-turn.local.env
+**/azure-slatecast.local.json
+**/*.local.json
+
+# Optional local native binaries
+**/ffmpeg/
+**/lib/*.dll
